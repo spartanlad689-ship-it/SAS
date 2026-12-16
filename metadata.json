@@ -1,0 +1,6 @@
+{
+  "name": "Scan2Save",
+  "description": "Mobile-first offline Progressive Web App for tracking household pantry expiry dates, scanning barcodes, and eliminating food waste.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

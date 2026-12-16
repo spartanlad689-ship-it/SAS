@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#16a34a" />
+      <stop offset="100%" stop-color="#15803d" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="url(#grad)" />
+  <!-- Shopping / Pantry basket + fresh leaf motif + barcode lines -->
+  <path d="M150 210 L362 210 L332 370 C330 380 320 390 310 390 L202 390 C192 390 182 380 180 370 Z" fill="#ffffff" opacity="0.95" />
+  <!-- Handle -->
+  <path d="M210 210 C210 160 302 160 302 210" fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" />
+  <!-- Barcode slots on basket -->
+  <line x1="210" y1="260" x2="210" y2="340" stroke="#16a34a" stroke-width="12" stroke-linecap="round" />
+  <line x1="234" y1="260" x2="234" y2="340" stroke="#16a34a" stroke-width="6" stroke-linecap="round" />
+  <line x1="254" y1="260" x2="254" y2="340" stroke="#16a34a" stroke-width="16" stroke-linecap="round" />
+  <line x1="278" y1="260" x2="278" y2="340" stroke="#16a34a" stroke-width="8" stroke-linecap="round" />
+  <line x1="302" y1="260" x2="302" y2="340" stroke="#16a34a" stroke-width="14" stroke-linecap="round" />
+  <!-- Fresh Leaf sprout -->
+  <path d="M290 150 C290 110 350 100 360 120 C370 140 330 180 290 150 Z" fill="#fef08a" />
+</svg>
