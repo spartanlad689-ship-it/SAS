@@ -26,6 +26,9 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
   const [price, setPrice] = useState(item?.price !== undefined ? String(item.price) : '');
   const [expiryDate, setExpiryDate] = useState(item?.expiryDate || '');
   const [restockFlag, setRestockFlag] = useState<RestockFlag>(item?.restockFlag || 'ok');
+  const [lowStockThreshold, setLowStockThreshold] = useState(
+    item?.lowStockThreshold !== undefined ? String(item.lowStockThreshold) : ''
+  );
   const [notes, setNotes] = useState(item?.notes || '');
 
   if (!item) return null;
@@ -38,16 +41,23 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
     e.preventDefault();
     if (!name.trim() || !expiryDate) return;
 
+    const parsedThreshold =
+      lowStockThreshold.trim() !== '' ? Math.max(0, Number(lowStockThreshold)) : undefined;
+
     onSave(item.id, {
       name: name.trim(),
       brand: brand.trim() || undefined,
       category,
       zone,
-      quantity: Number(quantity) || 1,
+      quantity: Number(quantity) || 0,
       unit: unit.trim() || 'pcs',
       price: price.trim() !== '' ? parseFloat(price) : undefined,
       expiryDate,
       restockFlag,
+      lowStockThreshold:
+        parsedThreshold !== undefined && Number.isFinite(parsedThreshold)
+          ? parsedThreshold
+          : undefined,
       notes: notes.trim() || undefined,
     });
     onClose();
@@ -213,17 +223,34 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-              Notes (optional)
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Freezer #2 top rack, need to add 2 more tubs"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#0F172A] focus:ring-2 focus:ring-slate-400/30 focus:border-slate-400 focus:outline-none"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#0F172A] mb-1">
+                Low-Stock Alert Qty (optional)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                placeholder={`Default (${settings.lowStockThreshold ?? 1})`}
+                value={lowStockThreshold}
+                onChange={(e) => setLowStockThreshold(e.target.value)}
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#0F172A] focus:ring-2 focus:ring-slate-400/30 focus:border-slate-400 focus:outline-none tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0F172A] mb-1">
+                Notes (optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Freezer #2 top rack"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#0F172A] focus:ring-2 focus:ring-slate-400/30 focus:border-slate-400 focus:outline-none"
+              />
+            </div>
           </div>
 
           <div className="flex items-center gap-2 pt-2">

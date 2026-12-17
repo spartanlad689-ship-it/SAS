@@ -3,12 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Header } from './components/common/Header';
 import { BottomNav, NavTab } from './components/common/BottomNav';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
 import { Toast } from './components/common/Toast';
+import { AutoTextToast, AutoTextBannerState } from './components/common/AutoTextToast';
 import { InAppExpiryBanner } from './components/common/InAppExpiryBanner';
+import { LowStockAlertBanner } from './components/common/LowStockAlertBanner';
+import { LowStockAlertModal } from './components/common/LowStockAlertModal';
 import { PantryDashboard } from './components/pantry/PantryDashboard';
 import { BatchAuditView } from './components/audit/BatchAuditView';
 import { AddItemView } from './components/add/AddItemView';
@@ -20,12 +23,20 @@ import { useItems } from './hooks/useItems';
 import { useSettings } from './hooks/useSettings';
 import { checkAndSeedInitialData } from './db/sampleData';
 import { checkAndSendExpiryNotifications } from './utils/notifications';
+import {
+  detectNewlyLowStock,
+  dispatchAutoTextAlerts,
+  getLowStockItems,
+  getNormalizedRecipients,
+} from './utils/lowStockAlerts';
 import { ItemFormData } from './components/add/ItemForm';
 import { ViewMode } from './types';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('pantry');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isLowStockModalOpen, setIsLowStockModalOpen] = useState(false);
+  const [autoTextToast, setAutoTextToast] = useState<AutoTextBannerState | null>(null);
   const [addPrefill, setAddPrefill] = useState<Partial<ItemFormData> | null>(null);
 
   const {
@@ -63,12 +74,58 @@ export default function App() {
     });
   }, []);
 
-  // Check and dispatch notifications when active ice creams or reminder window updates
+  // Check and dispatch expiry & low-stock notifications automatically
+  const lowStockThreshold = settings.lowStockThreshold ?? 1;
+  const lowStockAlertsEnabled = settings.lowStockAlertsEnabled ?? true;
+  const autoTextOnLowStock = settings.autoTextOnLowStock ?? true;
+
+  const lowStockMatches = useMemo(
+    () => getLowStockItems(allItems, lowStockThreshold),
+    [allItems, lowStockThreshold]
+  );
+
   useEffect(() => {
     if (settings.notificationsEnabled && activeItems.length > 0) {
       checkAndSendExpiryNotifications(activeItems, settings.reminderDaysBefore);
     }
   }, [settings.notificationsEnabled, settings.reminderDaysBefore, activeItems]);
+
+  useEffect(() => {
+    if (!lowStockAlertsEnabled || !autoTextOnLowStock) return;
+    if (allItems.length === 0) return;
+
+    const { shouldTrigger, newlyLow } = detectNewlyLowStock(lowStockMatches);
+    if (!shouldTrigger) return;
+
+    let cancelled = false;
+    dispatchAutoTextAlerts(lowStockMatches, settings).then((res) => {
+      if (cancelled) return;
+      const recipients = getNormalizedRecipients(settings);
+      const itemPreview = newlyLow
+        .slice(0, 2)
+        .map((m) => `${m.item.name} (${m.item.quantity} ${m.item.unit})`)
+        .join(', ');
+
+      setAutoTextToast({
+        id: `autotext_${Date.now()}`,
+        mode: res.dispatchedCount > 0 ? 'dispatched' : 'prompt',
+        title:
+          res.dispatchedCount > 0
+            ? `Auto-text sent (${res.channelsUsed.join(' + ')})`
+            : `Low stock: Text Owner & Manager`,
+        subtitle:
+          res.dispatchedCount > 0
+            ? `Notified ${res.recipientLabels.join(' & ') || 'Owner & Manager'}: ${itemPreview}`
+            : `${itemPreview}${newlyLow.length > 2 ? ` +${newlyLow.length - 2} more` : ''}`,
+        message: res.message,
+        recipients,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lowStockAlertsEnabled, autoTextOnLowStock, allItems.length, lowStockMatches, settings]);
 
   const handleAddNewItem = async (data: ItemFormData): Promise<string> => {
     return await addItem({
@@ -154,9 +211,16 @@ export default function App() {
             : 'max-w-md sm:my-4 sm:border sm:border-[#E2E8F0] sm:rounded-3xl sm:bg-[#F8FAFC] sm:shadow-sm overflow-x-hidden'
         }`}
       >
-        {/* In-app Expiry Banner */}
+        {/* In-app Expiry & Low Stock Banners */}
         {activeTab === 'pantry' && (
           <div className={isDesktop ? 'px-6 pt-4' : ''}>
+            {lowStockAlertsEnabled && lowStockMatches.length > 0 && (
+              <LowStockAlertBanner
+                matches={lowStockMatches}
+                threshold={lowStockThreshold}
+                onOpenTextModal={() => setIsLowStockModalOpen(true)}
+              />
+            )}
             <InAppExpiryBanner
               items={activeItems}
               reminderDays={settings.reminderDaysBefore}
@@ -171,6 +235,7 @@ export default function App() {
             urgentCount={urgentCount}
             soonCount={soonCount}
             freshCount={freshCount}
+            lowStockCount={lowStockMatches.length}
             viewMode={viewMode}
             onMarkConsumed={markConsumed}
             onMarkDiscarded={markDiscarded}
@@ -183,6 +248,7 @@ export default function App() {
             onNavigateAdd={() => handleTabChange('add')}
             onOpenAudit={() => handleTabChange('audit')}
             onOpenAssistant={() => handleTabChange('assistant')}
+            onOpenLowStockAlert={() => setIsLowStockModalOpen(true)}
           />
         )}
 
@@ -204,6 +270,7 @@ export default function App() {
               setActiveTab('add');
             }}
             onBackToStock={() => handleTabChange('pantry')}
+            onOpenLowStockAlert={() => setIsLowStockModalOpen(true)}
           />
         )}
 
@@ -253,6 +320,13 @@ export default function App() {
         />
       )}
 
+      {/* Auto-Text Owner & Manager Toast */}
+      <AutoTextToast
+        alert={autoTextToast}
+        onOpenComposer={() => setIsLowStockModalOpen(true)}
+        onDismiss={() => setAutoTextToast(null)}
+      />
+
       {/* Action Toast with Undo button */}
       <Toast
         action={lastUndoAction}
@@ -265,6 +339,16 @@ export default function App() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         items={allItems}
+        lowStockCount={lowStockMatches.length}
+        onOpenLowStockAlert={() => setIsLowStockModalOpen(true)}
+      />
+
+      {/* Low-Stock Text Alert Modal */}
+      <LowStockAlertModal
+        isOpen={isLowStockModalOpen}
+        onClose={() => setIsLowStockModalOpen(false)}
+        items={allItems}
+        onOpenSettings={() => setIsSettingsOpen(true)}
       />
     </div>
   );

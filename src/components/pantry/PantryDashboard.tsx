@@ -13,6 +13,7 @@ import {
   Copy,
   Printer,
   ChevronDown,
+  MessageSquare,
 } from 'lucide-react';
 import { PantryItem, Zone, UrgencyLevel, ViewMode, RestockFlag } from '../../types';
 import { calculateDaysRemaining } from '../../utils/dateUtils';
@@ -37,6 +38,7 @@ interface PantryDashboardProps {
   urgentCount: number;
   soonCount: number;
   freshCount: number;
+  lowStockCount?: number;
   viewMode: ViewMode;
   onMarkConsumed: (id: string) => void;
   onMarkDiscarded: (id: string, price?: number) => void;
@@ -49,6 +51,7 @@ interface PantryDashboardProps {
   onNavigateAdd: () => void;
   onOpenAudit: () => void;
   onOpenAssistant?: () => void;
+  onOpenLowStockAlert?: () => void;
 }
 
 const ZONES: (Zone | 'All')[] = ['All', ...PARLOUR_ZONES];
@@ -61,6 +64,7 @@ export const PantryDashboard: React.FC<PantryDashboardProps> = ({
   urgentCount,
   soonCount,
   freshCount,
+  lowStockCount = 0,
   viewMode,
   onMarkConsumed,
   onMarkDiscarded,
@@ -73,6 +77,7 @@ export const PantryDashboard: React.FC<PantryDashboardProps> = ({
   onNavigateAdd,
   onOpenAudit,
   onOpenAssistant,
+  onOpenLowStockAlert,
 }) => {
   const { settings } = useSettings();
   const isDesktop = viewMode === 'desktop';
@@ -223,25 +228,37 @@ export const PantryDashboard: React.FC<PantryDashboardProps> = ({
         </button>
       </div>
 
-      {/* Batch Audit Launcher Card */}
-      <div className="p-3 rounded-2xl bg-white border border-[#E2E8F0] flex items-center justify-between gap-3">
-        <div className="min-w-0">
+      {/* Batch Audit & Low-Stock Text Alert Launcher Card */}
+      <div className="p-3 rounded-2xl bg-white border border-[#E2E8F0] flex items-center justify-between gap-2.5 flex-wrap">
+        <div className="min-w-0 flex-1">
           <h3 className="text-xs font-semibold text-[#0F172A]">
             Morning &amp; Evening Batch Audit
           </h3>
           <p className="text-[11px] text-[#64748B] truncate tabular-nums">
-            Check all freezer tubs &amp; bars &middot; {needMoreCount} need more &middot;{' '}
-            {needToAddCount} need to add
+            {needMoreCount} need more &middot; {needToAddCount} need to add &middot; {lowStockCount} low qty
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onOpenAudit}
-          className="min-h-[38px] px-3 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition whitespace-nowrap"
-        >
-          <ClipboardCheck className="w-3.5 h-3.5" />
-          <span>Start Audit</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenLowStockAlert && (
+            <button
+              type="button"
+              onClick={onOpenLowStockAlert}
+              className="min-h-[38px] px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-[#E2E8F0] text-[#0F172A] text-xs font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition whitespace-nowrap tabular-nums"
+              title="Send low-quantity SMS or WhatsApp text alert"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-[#334155]" />
+              <span>Text{lowStockCount > 0 ? ` (${lowStockCount})` : ''}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenAudit}
+            className="min-h-[38px] px-3 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition whitespace-nowrap"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>Start Audit</span>
+          </button>
+        </div>
       </div>
 
       {(selectedUrgency !== 'all' || selectedRestock !== 'all') && (

@@ -108,6 +108,13 @@ export function exportItemsAsJson(
             soundEnabled: settings.soundEnabled,
             notificationsEnabled: settings.notificationsEnabled,
             viewMode: settings.viewMode,
+            lowStockAlertsEnabled: settings.lowStockAlertsEnabled,
+            autoTextOnLowStock: settings.autoTextOnLowStock,
+            lowStockThreshold: settings.lowStockThreshold,
+            alertPhoneNumber: settings.alertPhoneNumber,
+            alertWebhookUrl: settings.alertWebhookUrl,
+            autoTextSmsApiKey: settings.autoTextSmsApiKey,
+            alertRecipients: settings.alertRecipients,
           },
         }
       : {}),
@@ -400,6 +407,12 @@ export function parseJsonBackup(jsonString: string): ParsedBackupResult {
           item.restockFlag === 'need_more' || item.restockFlag === 'need_to_add'
             ? item.restockFlag
             : 'ok',
+        lowStockThreshold:
+          typeof item.lowStockThreshold === 'number' &&
+          Number.isFinite(item.lowStockThreshold) &&
+          item.lowStockThreshold >= 0
+            ? item.lowStockThreshold
+            : undefined,
         lastAuditedAt: typeof item.lastAuditedAt === 'string' ? item.lastAuditedAt : undefined,
         lastAuditShift:
           item.lastAuditShift === 'morning' || item.lastAuditShift === 'evening'
@@ -513,6 +526,33 @@ export async function applyBackupRestore(
             incoming.viewMode === 'mobile' || incoming.viewMode === 'desktop'
               ? incoming.viewMode
               : existing.viewMode,
+          lowStockAlertsEnabled:
+            typeof incoming.lowStockAlertsEnabled === 'boolean'
+              ? incoming.lowStockAlertsEnabled
+              : existing.lowStockAlertsEnabled,
+          autoTextOnLowStock:
+            typeof incoming.autoTextOnLowStock === 'boolean'
+              ? incoming.autoTextOnLowStock
+              : existing.autoTextOnLowStock,
+          lowStockThreshold:
+            typeof incoming.lowStockThreshold === 'number' && Number.isFinite(incoming.lowStockThreshold)
+              ? incoming.lowStockThreshold
+              : existing.lowStockThreshold,
+          alertPhoneNumber:
+            typeof incoming.alertPhoneNumber === 'string'
+              ? incoming.alertPhoneNumber
+              : existing.alertPhoneNumber,
+          alertWebhookUrl:
+            typeof incoming.alertWebhookUrl === 'string'
+              ? incoming.alertWebhookUrl
+              : existing.alertWebhookUrl,
+          autoTextSmsApiKey:
+            typeof incoming.autoTextSmsApiKey === 'string'
+              ? incoming.autoTextSmsApiKey
+              : existing.autoTextSmsApiKey,
+          alertRecipients: Array.isArray(incoming.alertRecipients)
+            ? incoming.alertRecipients
+            : existing.alertRecipients,
           sampleDataSeeded: mode === 'replace' ? false : existing.sampleDataSeeded,
         };
         await db.settings.put(nextSettings);

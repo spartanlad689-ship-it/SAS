@@ -10,8 +10,15 @@ import {
   FileSpreadsheet,
   Copy,
   Printer,
+  MessageSquare,
+  Bell,
+  Phone,
+  Webhook,
+  Send,
+  UserCheck,
+  KeyRound,
 } from 'lucide-react';
-import { DateFormat, PantryItem } from '../../types';
+import { AlertRecipient, DateFormat, PantryItem } from '../../types';
 import { useSettings } from '../../hooks/useSettings';
 import {
   exportItemsAsJson,
@@ -24,6 +31,15 @@ import {
   ParsedBackupResult,
   RestoreMode,
 } from '../../utils/exportImport';
+import {
+  dispatchAutoTextAlerts,
+  getLowStockItems,
+  getNormalizedRecipients,
+} from '../../utils/lowStockAlerts';
+import {
+  getNotificationPermission,
+  requestNotificationPermission,
+} from '../../utils/notifications';
 import { db } from '../../db/database';
 import { reSeedSampleData, clearSampleData } from '../../db/sampleData';
 
@@ -31,6 +47,8 @@ interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   items: PantryItem[];
+  lowStockCount?: number;
+  onOpenLowStockAlert?: () => void;
 }
 
 const CURRENCIES = [
@@ -53,6 +71,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
   items,
+  lowStockCount = 0,
+  onOpenLowStockAlert,
 }) => {
   const { settings, updateSetting } = useSettings();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -65,6 +85,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [importStatus, setImportStatus] = useState<{ message: string; isError: boolean } | null>(
     null
   );
+  const [alertFeedback, setAlertFeedback] = useState<{ message: string; isError: boolean } | null>(
+    null
+  );
+  const [isTestingWebhook, setIsTestingWebhook] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   if (!isOpen) return null;
@@ -316,6 +340,256 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
               ))}
             </div>
+          </div>
+
+          {/* 3b. Auto-Text Owner & Manager on Low Stock */}
+          <div className="pt-3 border-t border-[#E2E8F0] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-semibold text-[#0F172A]">
+                  Auto-Text Owner &amp; Manager
+                </h4>
+                <p className="text-[11px] text-[#64748B]">
+                  Automatically alerts when freezer stock drops low
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  updateSetting({
+                    autoTextOnLowStock: !(settings.autoTextOnLowStock ?? true),
+                    lowStockAlertsEnabled: true,
+                  })
+                }
+                className={`min-h-[32px] px-3 py-1 rounded-lg text-[11px] font-semibold border transition whitespace-nowrap ${
+                  settings.autoTextOnLowStock !== false
+                    ? 'bg-[#1E293B] text-white border-[#1E293B]'
+                    : 'bg-slate-50 text-[#64748B] border-[#E2E8F0]'
+                }`}
+              >
+                {settings.autoTextOnLowStock !== false ? 'Auto On' : 'Manual'}
+              </button>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-medium text-[#0F172A]">
+                  Alert when quantity &le;
+                </label>
+                <span className="text-xs font-semibold text-[#334155] tabular-nums">
+                  {settings.lowStockThreshold ?? 1}{' '}
+                  {(settings.lowStockThreshold ?? 1) === 1 ? 'unit' : 'units'}
+                </span>
+              </div>
+              <div className="flex gap-1.5">
+                {[1, 2, 3, 5, 10].map((qty) => (
+                  <button
+                    key={qty}
+                    type="button"
+                    onClick={() => updateSetting({ lowStockThreshold: qty })}
+                    className={`flex-1 min-h-[38px] py-1.5 rounded-xl text-xs font-semibold transition active:scale-95 tabular-nums ${
+                      (settings.lowStockThreshold ?? 1) === qty
+                        ? 'bg-[#1E293B] text-white'
+                        : 'bg-slate-50 text-[#0F172A] border border-[#E2E8F0] hover:bg-slate-100'
+                    }`}
+                  >
+                    {qty}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Owner & Manager Contact Inputs */}
+            <div className="space-y-2">
+              <span className="text-xs font-medium text-[#0F172A] block">
+                Owner &amp; Manager Numbers
+              </span>
+              {getNormalizedRecipients(settings).map((rec) => {
+                const patchRecipient = (patch: Partial<AlertRecipient>) => {
+                  const next = getNormalizedRecipients(settings).map((r) =>
+                    r.id === rec.id ? { ...r, ...patch } : r
+                  );
+                  const ownerRec = next.find((r) => r.role === 'owner');
+                  updateSetting({
+                    alertRecipients: next,
+                    ...(ownerRec ? { alertPhoneNumber: ownerRec.phone } : {}),
+                  });
+                };
+
+                return (
+                  <div
+                    key={rec.id}
+                    className="p-2.5 rounded-xl bg-slate-50 border border-[#E2E8F0] space-y-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => patchRecipient({ enabled: !rec.enabled })}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 whitespace-nowrap shrink-0 transition ${
+                          rec.enabled
+                            ? 'bg-[#1E293B] text-white border-[#1E293B]'
+                            : 'bg-white text-[#64748B] border-[#E2E8F0]'
+                        }`}
+                      >
+                        <UserCheck className="w-3 h-3" />
+                        <span>{rec.name}</span>
+                      </button>
+
+                      <div className="relative flex-1 min-w-0">
+                        <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="tel"
+                          placeholder={`${rec.name} phone (+91 98765 43210)`}
+                          value={rec.phone}
+                          onChange={(e) => patchRecipient({ phone: e.target.value })}
+                          className="w-full min-h-[38px] pl-8 pr-2.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-xs font-medium text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/30"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="relative">
+                      <Webhook className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="url"
+                        placeholder={`Optional ${rec.name.toLowerCase()} ntfy/webhook URL`}
+                        value={rec.webhookUrl || ''}
+                        onChange={(e) => patchRecipient({ webhookUrl: e.target.value })}
+                        className="w-full min-h-[36px] pl-8 pr-2.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-[11px] font-medium text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/30"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#0F172A] mb-1">
+                Shared Parlour Webhook URL (ntfy.sh / Zapier / Make / Twilio)
+              </label>
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <Webhook className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="url"
+                    placeholder="https://ntfy.sh/amul-parlour-owner"
+                    value={settings.alertWebhookUrl || ''}
+                    onChange={(e) => updateSetting({ alertWebhookUrl: e.target.value })}
+                    className="w-full min-h-[42px] pl-8 pr-3 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs font-medium text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/30"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={
+                    (!settings.alertWebhookUrl?.trim() &&
+                      !settings.autoTextSmsApiKey?.trim() &&
+                      !getNormalizedRecipients(settings).some((r) => r.enabled && r.webhookUrl?.trim())) ||
+                    isTestingWebhook
+                  }
+                  onClick={async () => {
+                    setIsTestingWebhook(true);
+                    setAlertFeedback(null);
+                    const matches = getLowStockItems(items, settings.lowStockThreshold ?? 1);
+                    const res = await dispatchAutoTextAlerts(
+                      matches,
+                      settings,
+                      matches.length > 0
+                        ? undefined
+                        : 'Test auto-text from Scan2Save Amul Ice Cream Parlour: Owner & Manager alerts connected.'
+                    );
+                    setAlertFeedback({
+                      message:
+                        res.dispatchedCount > 0
+                          ? `Sent via ${res.channelsUsed.join(' + ')} to ${
+                              res.recipientLabels.join(' & ') || 'Owner / Manager'
+                            }.`
+                          : res.errors.join(' | ') || 'No background relay configured yet.',
+                      isError: res.dispatchedCount === 0,
+                    });
+                    setIsTestingWebhook(false);
+                  }}
+                  className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] disabled:opacity-40 whitespace-nowrap"
+                >
+                  {isTestingWebhook ? '...' : 'Test'}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#0F172A] mb-1">
+                Direct SMS Key (Optional TextBelt key for auto carrier SMS)
+              </label>
+              <div className="relative">
+                <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  placeholder="Optional TextBelt API key (or use Webhook / 1-tap SMS)"
+                  value={settings.autoTextSmsApiKey || ''}
+                  onChange={(e) => updateSetting({ autoTextSmsApiKey: e.target.value })}
+                  className="w-full min-h-[40px] pl-8 pr-3 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs font-medium text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/30"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = !settings.notificationsEnabled;
+                  if (next) {
+                    let perm = getNotificationPermission();
+                    if (perm === 'default') {
+                      perm = await requestNotificationPermission();
+                    }
+                    if (perm !== 'granted') {
+                      setAlertFeedback({
+                        message: 'Allow notifications in browser settings to receive push alerts.',
+                        isError: true,
+                      });
+                      return;
+                    }
+                  }
+                  await updateSetting({ notificationsEnabled: next });
+                  setAlertFeedback({
+                    message: next
+                      ? 'Device push notifications enabled for low stock & expiry.'
+                      : 'Device push notifications paused.',
+                    isError: false,
+                  });
+                }}
+                className={`min-h-[40px] py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
+                  settings.notificationsEnabled
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-white border-[#E2E8F0] text-[#0F172A] hover:bg-slate-50'
+                }`}
+              >
+                <Bell className="w-3.5 h-3.5" />
+                <span>{settings.notificationsEnabled ? 'Push On' : 'Enable Push'}</span>
+              </button>
+
+              {onOpenLowStockAlert && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenLowStockAlert();
+                  }}
+                  className="min-h-[40px] py-2 px-3 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition whitespace-nowrap tabular-nums"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Text &amp; Logs{lowStockCount > 0 ? ` (${lowStockCount})` : ''}</span>
+                </button>
+              )}
+            </div>
+
+            {alertFeedback && (
+              <p
+                className={`text-xs font-medium ${
+                  alertFeedback.isError ? 'text-rose-700' : 'text-emerald-700'
+                }`}
+              >
+                {alertFeedback.message}
+              </p>
+            )}
           </div>
 
           {/* 4. Backup & Export / Import */}

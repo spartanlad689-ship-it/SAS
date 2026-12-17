@@ -38,6 +38,7 @@ export interface PantryItem {
   status: ItemStatus;
   statusAt?: string; // ISO date string
   restockFlag?: RestockFlag;
+  lowStockThreshold?: number;
   lastAuditedAt?: string; // ISO date string
   lastAuditShift?: AuditShift;
   notes?: string;
@@ -86,6 +87,28 @@ export interface CategoryDef {
     | 'Other';
 }
 
+export type AlertRecipientRole = 'owner' | 'manager' | 'distributor';
+
+export interface AlertRecipient {
+  id: string;
+  role: AlertRecipientRole;
+  name: string;
+  phone: string;
+  enabled: boolean;
+  webhookUrl?: string;
+}
+
+export interface AutoTextLogEntry {
+  id: string;
+  sentAt: string;
+  recipients: string[];
+  channel: string;
+  status: 'sent' | 'prompted' | 'failed';
+  itemCount: number;
+  summary: string;
+  error?: string;
+}
+
 export interface AppSettings {
   id: string; // Singleton key e.g. 'current'
   currency: string;
@@ -95,6 +118,13 @@ export interface AppSettings {
   notificationsEnabled: boolean;
   sampleDataSeeded: boolean;
   viewMode?: ViewMode;
+  lowStockAlertsEnabled?: boolean;
+  autoTextOnLowStock?: boolean;
+  lowStockThreshold?: number;
+  alertPhoneNumber?: string;
+  alertWebhookUrl?: string;
+  autoTextSmsApiKey?: string;
+  alertRecipients?: AlertRecipient[];
 }
 
 export type UrgencyLevel = 'urgent' | 'soon' | 'fresh';

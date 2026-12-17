@@ -16,6 +16,7 @@ import {
   Lock,
   FileSpreadsheet,
   FileText,
+  MessageSquare,
 } from 'lucide-react';
 import {
   AuditShift,
@@ -46,6 +47,7 @@ interface BatchAuditViewProps {
     unit: string;
   }) => void;
   onBackToStock: () => void;
+  onOpenLowStockAlert?: () => void;
 }
 
 type AuditScope = 'tubs_bars' | 'tubs' | 'bars_cones' | 'all';
@@ -94,6 +96,7 @@ export const BatchAuditView: React.FC<BatchAuditViewProps> = ({
   onCommitAudit,
   onQuickAddFromAudit,
   onBackToStock,
+  onOpenLowStockAlert,
 }) => {
   const isDesktop = viewMode === 'desktop';
 
@@ -527,12 +530,25 @@ export const BatchAuditView: React.FC<BatchAuditViewProps> = ({
   const restockAndHistoryPanel = (
     <div className="space-y-4">
       {completedLog && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-1.5">
-          <div className="flex items-center gap-2 text-emerald-800 text-xs font-bold">
-            <Check className="w-4 h-4" />
-            <span>
-              {completedLog.shift === 'morning' ? 'Morning' : 'Evening'} Audit Saved
-            </span>
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 text-emerald-800 text-xs font-bold">
+              <Check className="w-4 h-4" />
+              <span>
+                {completedLog.shift === 'morning' ? 'Morning' : 'Evening'} Audit Saved
+              </span>
+            </div>
+            {onOpenLowStockAlert &&
+              completedLog.needMoreCount + completedLog.needToAddCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenLowStockAlert}
+                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap"
+                >
+                  <MessageSquare className="w-3 h-3" />
+                  <span>Text Low Stock</span>
+                </button>
+              )}
           </div>
           <p className="text-xs text-emerald-800 tabular-nums">
             Checked {completedLog.checkedCount} ice creams &middot; {completedLog.totalUnitsSold}{' '}
@@ -554,6 +570,16 @@ export const BatchAuditView: React.FC<BatchAuditViewProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
+            {onOpenLowStockAlert && (
+              <button
+                type="button"
+                onClick={onOpenLowStockAlert}
+                className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-[11px] font-semibold flex items-center gap-1 transition whitespace-nowrap"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Text</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => exportParlourAsExcel(items, recentAudits)}
