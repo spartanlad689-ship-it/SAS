@@ -10,7 +10,14 @@ import {
 } from 'lucide-react';
 import { DateFormat, PantryItem } from '../../types';
 import { useSettings } from '../../hooks/useSettings';
-import { exportItemsAsJson, exportItemsAsCsv, importItemsFromJson } from '../../utils/exportImport';
+import {
+  exportItemsAsJson,
+  exportItemsAsCsv,
+  parseJsonBackup,
+  applyBackupRestore,
+  ParsedBackupResult,
+  RestoreMode,
+} from '../../utils/exportImport';
 import { db } from '../../db/database';
 import { reSeedSampleData, clearSampleData } from '../../db/sampleData';
 
@@ -44,6 +51,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { settings, updateSetting } = useSettings();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [restoreMode, setRestoreMode] = useState<RestoreMode>('merge');
+  const [pendingRestore, setPendingRestore] = useState<{
+    fileName: string;
+    parsed: ParsedBackupResult;
+  } | null>(null);
   const [importStatus, setImportStatus] = useState<{ message: string; isError: boolean } | null>(
     null
   );
@@ -64,33 +76,61 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleExportJson = () => {
-    exportItemsAsJson(items);
+    exportItemsAsJson(items, settings);
+    setImportStatus({
+      message: `Exported ${items.length} pantry ${items.length === 1 ? 'item' : 'items'} to JSON backup.`,
+      isError: false,
+    });
   };
 
   const handleExportCsv = () => {
     exportItemsAsCsv(items);
   };
 
+  const finalizeRestore = async (parsed: ParsedBackupResult, mode: RestoreMode) => {
+    const res = await applyBackupRestore(parsed, { mode, restoreSettings: true });
+    if (res.success) {
+      const skippedNote =
+        res.skippedCount && res.skippedCount > 0
+          ? ` (${res.skippedCount} invalid ${res.skippedCount === 1 ? 'entry' : 'entries'} skipped)`
+          : '';
+      const actionVerb = mode === 'replace' ? 'Restored' : 'Merged';
+      setImportStatus({
+        message: `${actionVerb} ${res.count} ${res.count === 1 ? 'item' : 'items'}${skippedNote}.`,
+        isError: false,
+      });
+    } else {
+      setImportStatus({
+        message: res.error || 'Failed to restore JSON backup.',
+        isError: true,
+      });
+    }
+    setPendingRestore(null);
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setImportStatus(null);
+    setPendingRestore(null);
+
     try {
       const text = await file.text();
-      const res = await importItemsFromJson(text);
-      if (res.success) {
+      const parsed = parseJsonBackup(text);
+
+      if (!parsed.success) {
         setImportStatus({
-          message: `Successfully imported ${res.count} items!`,
-          isError: false,
-        });
-      } else {
-        setImportStatus({
-          message: res.error || 'Failed to import JSON.',
+          message: parsed.error || 'Invalid JSON backup file.',
           isError: true,
         });
+      } else if (restoreMode === 'replace' && items.length > 0) {
+        setPendingRestore({ fileName: file.name, parsed });
+      } else {
+        await finalizeRestore(parsed, restoreMode);
       }
     } catch {
-      setImportStatus({ message: 'Error reading file.', isError: true });
+      setImportStatus({ message: 'Unable to read the selected file.', isError: true });
     }
 
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -208,10 +248,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* 4. Backup & Export / Import */}
           <div className="pt-3 border-t border-[#E2E8F0]">
-            <h4 className="text-xs font-semibold text-[#0F172A] mb-2">
-              Backup &amp; Export
-            </h4>
-            <div className="grid grid-cols-2 gap-2 mb-2">
+            <div className="flex items-center justify-between mb-2">
+              <h4 className="text-xs font-semibold text-[#0F172A]">
+                Backup &amp; Restore
+              </h4>
+              <span className="text-[11px] font-medium text-[#64748B] tabular-nums">
+                {items.length} {items.length === 1 ? 'item' : 'items'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 mb-2.5">
               <button
                 onClick={handleExportJson}
                 className="min-h-[44px] py-2.5 px-3 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50 font-medium text-xs transition flex items-center justify-center gap-1.5 active:scale-95"
@@ -229,26 +275,92 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
 
-            <div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json"
-                onChange={handleFileChange}
-                className="hidden"
-                id="json-import-input"
-              />
-              <label
-                htmlFor="json-import-input"
-                className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-[#E2E8F0] text-[#0F172A] font-medium text-xs transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
-              >
-                <Upload className="w-3.5 h-3.5 text-[#334155]" />
-                <span>Import JSON Backup</span>
-              </label>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-[#E2E8F0] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[#64748B]">
+                  Restore Mode
+                </span>
+                <div className="inline-flex rounded-lg bg-white border border-[#E2E8F0] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRestoreMode('merge');
+                      setPendingRestore(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                      restoreMode === 'merge'
+                        ? 'bg-[#1E293B] text-white'
+                        : 'text-[#64748B] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    Merge
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRestoreMode('replace');
+                      setPendingRestore(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                      restoreMode === 'replace'
+                        ? 'bg-[#1E293B] text-white'
+                        : 'text-[#64748B] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    Replace
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleFileChange}
+                  className="hidden"
+                  id="json-import-input"
+                />
+                <label
+                  htmlFor="json-import-input"
+                  className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 border border-[#E2E8F0] text-[#0F172A] font-medium text-xs transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#334155]" />
+                  <span>Import JSON Backup</span>
+                </label>
+              </div>
+
+              {pendingRestore && (
+                <div className="p-2.5 rounded-xl bg-white border border-[#E2E8F0] space-y-2 text-xs">
+                  <p className="font-semibold text-[#0F172A]">
+                    Replace {items.length} existing {items.length === 1 ? 'item' : 'items'}?
+                  </p>
+                  <p className="text-[11px] text-[#64748B] leading-relaxed">
+                    Restoring <span className="font-medium text-[#0F172A]">{pendingRestore.fileName}</span> ({pendingRestore.parsed.items.length}{' '}
+                    {pendingRestore.parsed.items.length === 1 ? 'item' : 'items'}) will clear your current inventory first.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPendingRestore(null)}
+                      className="flex-1 min-h-[40px] py-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-[#E2E8F0] text-[#0F172A] font-semibold text-xs transition"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => finalizeRestore(pendingRestore.parsed, 'replace')}
+                      className="flex-1 min-h-[40px] py-2 rounded-lg bg-[#1E293B] hover:bg-slate-800 text-white font-semibold text-xs transition"
+                    >
+                      Replace &amp; Restore
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {importStatus && (
                 <p
-                  className={`text-xs mt-2 font-medium ${
+                  className={`text-xs font-medium ${
                     importStatus.isError ? 'text-rose-700' : 'text-emerald-700'
                   }`}
                 >
