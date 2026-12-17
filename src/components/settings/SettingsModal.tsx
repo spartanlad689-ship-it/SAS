@@ -7,12 +7,18 @@ import {
   Trash2,
   AlertTriangle,
   FileText,
+  FileSpreadsheet,
+  Copy,
+  Printer,
 } from 'lucide-react';
 import { DateFormat, PantryItem } from '../../types';
 import { useSettings } from '../../hooks/useSettings';
 import {
   exportItemsAsJson,
   exportItemsAsCsv,
+  exportRestockAsCsv,
+  exportParlourAsExcel,
+  copyItemsAsSpreadsheetTsv,
   parseJsonBackup,
   applyBackupRestore,
   ParsedBackupResult,
@@ -75,8 +81,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     await updateSetting({ dateFormat });
   };
 
-  const handleExportJson = () => {
-    exportItemsAsJson(items, settings);
+  const handleExportJson = async () => {
+    const audits = await db.audits.orderBy('completedAt').reverse().toArray();
+    exportItemsAsJson(items, settings, audits);
     setImportStatus({
       message: `Exported ${items.length} ice ${items.length === 1 ? 'cream' : 'creams'} to JSON backup.`,
       isError: false,
@@ -85,6 +92,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleExportCsv = () => {
     exportItemsAsCsv(items);
+    setImportStatus({
+      message: `Exported ${items.length} ice ${items.length === 1 ? 'cream' : 'creams'} to CSV.`,
+      isError: false,
+    });
+  };
+
+  const handleExportExcel = async () => {
+    await exportParlourAsExcel(items);
+    setImportStatus({
+      message: `Exported multi-sheet Excel workbook (.xlsx) for ${items.length} ice ${items.length === 1 ? 'cream' : 'creams'}.`,
+      isError: false,
+    });
+  };
+
+  const handleExportRestockCsv = () => {
+    exportRestockAsCsv(items);
+    setImportStatus({
+      message: 'Exported Need More / Need to Add restock list as CSV.',
+      isError: false,
+    });
+  };
+
+  const handleCopySheetsTsv = async () => {
+    const ok = await copyItemsAsSpreadsheetTsv(items);
+    setImportStatus({
+      message: ok
+        ? 'Copied inventory table to clipboard for Excel or Google Sheets.'
+        : 'Clipboard access blocked in this browser.',
+      isError: !ok,
+    });
+  };
+
+  const handlePrintReport = () => {
+    window.print();
   };
 
   const finalizeRestore = async (parsed: ParsedBackupResult, mode: RestoreMode) => {
@@ -290,19 +331,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div className="grid grid-cols-2 gap-2 mb-2.5">
               <button
-                onClick={handleExportJson}
-                className="min-h-[44px] py-2.5 px-3 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50 font-medium text-xs transition flex items-center justify-center gap-1.5 active:scale-95"
+                type="button"
+                onClick={handleExportExcel}
+                className="min-h-[44px] py-2.5 px-3 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 active:scale-95 whitespace-nowrap"
               >
-                <Download className="w-3.5 h-3.5 text-[#334155]" />
-                <span>Export JSON</span>
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Export Excel (.xlsx)</span>
               </button>
 
               <button
+                type="button"
                 onClick={handleExportCsv}
-                className="min-h-[44px] py-2.5 px-3 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50 font-medium text-xs transition flex items-center justify-center gap-1.5 active:scale-95"
+                className="min-h-[44px] py-2.5 px-3 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50 font-medium text-xs transition flex items-center justify-center gap-1.5 active:scale-95 whitespace-nowrap"
               >
                 <FileText className="w-3.5 h-3.5 text-[#334155]" />
-                <span>Export CSV</span>
+                <span>Export CSV (.csv)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportRestockCsv}
+                className="min-h-[42px] py-2 px-3 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50 font-medium text-xs transition flex items-center justify-center gap-1.5 active:scale-95 whitespace-nowrap"
+              >
+                <FileText className="w-3.5 h-3.5 text-[#334155]" />
+                <span>Restock CSV</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopySheetsTsv}
+                className="min-h-[42px] py-2 px-3 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50 font-medium text-xs transition flex items-center justify-center gap-1.5 active:scale-95 whitespace-nowrap"
+              >
+                <Copy className="w-3.5 h-3.5 text-[#334155]" />
+                <span>Copy for Sheets</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportJson}
+                className="min-h-[42px] py-2 px-3 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50 font-medium text-xs transition flex items-center justify-center gap-1.5 active:scale-95 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-[#334155]" />
+                <span>Backup JSON</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrintReport}
+                className="min-h-[42px] py-2 px-3 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50 font-medium text-xs transition flex items-center justify-center gap-1.5 active:scale-95 whitespace-nowrap"
+              >
+                <Printer className="w-3.5 h-3.5 text-[#334155]" />
+                <span>Print / PDF</span>
               </button>
             </div>
 

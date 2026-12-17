@@ -14,6 +14,8 @@ import {
   History,
   Unlock,
   Lock,
+  FileSpreadsheet,
+  FileText,
 } from 'lucide-react';
 import {
   AuditShift,
@@ -26,6 +28,7 @@ import {
 } from '../../types';
 import { getCategoryById } from '../../db/categories';
 import { calculateDaysRemaining } from '../../utils/dateUtils';
+import { exportParlourAsExcel, exportRestockAsCsv } from '../../utils/exportImport';
 
 interface BatchAuditViewProps {
   items: PantryItem[];
@@ -541,7 +544,7 @@ export const BatchAuditView: React.FC<BatchAuditViewProps> = ({
 
       {/* Need More & Need to Add Reorder List */}
       <div className="rounded-2xl bg-white border border-[#E2E8F0] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-start justify-between gap-2 flex-wrap">
           <div>
             <h3 className="text-sm font-semibold text-[#0F172A]">
               Need to Add &amp; Need More
@@ -550,16 +553,34 @@ export const BatchAuditView: React.FC<BatchAuditViewProps> = ({
               Amul distributor restock queue from freezer checks
             </p>
           </div>
-          {restockList.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
-              onClick={handleCopyRestockOrder}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] flex items-center gap-1.5 transition whitespace-nowrap"
+              onClick={() => exportParlourAsExcel(items, recentAudits)}
+              className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-[#E2E8F0] text-[11px] font-semibold text-[#0F172A] flex items-center gap-1 transition whitespace-nowrap"
             >
-              <Copy className="w-3.5 h-3.5 text-[#334155]" />
-              <span>{copiedOrder ? 'Copied!' : 'Copy List'}</span>
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#334155]" />
+              <span>Excel</span>
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => exportRestockAsCsv(items)}
+              className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-[#E2E8F0] text-[11px] font-semibold text-[#0F172A] flex items-center gap-1 transition whitespace-nowrap"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#334155]" />
+              <span>CSV</span>
+            </button>
+            {restockList.length > 0 && (
+              <button
+                type="button"
+                onClick={handleCopyRestockOrder}
+                className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-[#E2E8F0] text-[11px] font-semibold text-[#0F172A] flex items-center gap-1 transition whitespace-nowrap"
+              >
+                <Copy className="w-3.5 h-3.5 text-[#334155]" />
+                <span>{copiedOrder ? 'Copied!' : 'Copy'}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {restockList.length === 0 ? (

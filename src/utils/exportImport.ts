@@ -1,5 +1,8 @@
-import { AppSettings, ItemStatus, PantryItem, Zone } from '../types';
+import { AppSettings, BatchAuditLog, ItemStatus, PantryItem, RestockFlag, Zone } from '../types';
 import { db, DEFAULT_SETTINGS } from '../db/database';
+import { getCategoryById } from '../db/categories';
+import { calculateDaysRemaining } from './dateUtils';
+import { buildXlsxBlob } from './xlsxBuilder';
 
 export interface Scan2SaveBackup {
   app: 'Scan2Save';
@@ -7,6 +10,7 @@ export interface Scan2SaveBackup {
   exportedAt: string;
   itemCount: number;
   items: PantryItem[];
+  audits?: BatchAuditLog[];
   settings?: Partial<AppSettings>;
 }
 
@@ -15,6 +19,7 @@ export type RestoreMode = 'merge' | 'replace';
 export interface ParsedBackupResult {
   success: boolean;
   items: PantryItem[];
+  audits?: BatchAuditLog[];
   settings?: Partial<AppSettings>;
   skippedCount: number;
   exportedAt?: string;
@@ -56,13 +61,44 @@ function triggerFileDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function exportItemsAsJson(items: PantryItem[], settings?: AppSettings): void {
+export function formatParlourStatusLabel(status: ItemStatus): string {
+  switch (status) {
+    case 'active':
+      return 'In Stock';
+    case 'consumed':
+      return 'Sold';
+    case 'discarded':
+      return 'Spoiled';
+    case 'donated':
+      return 'Promo / Comp';
+    default:
+      return status;
+  }
+}
+
+export function formatRestockLabel(flag?: RestockFlag): string {
+  switch (flag) {
+    case 'need_more':
+      return 'Need More';
+    case 'need_to_add':
+      return 'Need to Add';
+    default:
+      return 'In Stock';
+  }
+}
+
+export function exportItemsAsJson(
+  items: PantryItem[],
+  settings?: AppSettings,
+  audits?: BatchAuditLog[]
+): void {
   const backup: Scan2SaveBackup = {
     app: 'Scan2Save',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     itemCount: items.length,
     items,
+    ...(audits && audits.length > 0 ? { audits } : {}),
     ...(settings
       ? {
           settings: {
@@ -82,48 +118,178 @@ export function exportItemsAsJson(items: PantryItem[], settings?: AppSettings): 
   triggerFileDownload(blob, `amul-parlour-backup-${new Date().toISOString().slice(0, 10)}.json`);
 }
 
-export function exportItemsAsCsv(items: PantryItem[]): void {
+function buildIceCreamExportRows(items: PantryItem[]) {
   const headers = [
-    'id',
-    'name',
-    'brand',
-    'barcode',
-    'category',
-    'zone',
-    'quantity',
-    'unit',
-    'price',
-    'addedAt',
-    'expiryDate',
-    'opened',
-    'status',
+    'Name',
+    'Brand',
+    'Category',
+    'Freezer / Zone',
+    'Quantity',
+    'Unit',
+    'Value',
+    'Status',
+    'Restock Status',
+    'Opened',
+    'Expiry Date',
+    'Days Left',
+    'Barcode',
+    'Last Shift Audit',
+    'Notes',
+    'Added At',
   ];
 
+  const rows = items.map((item) => {
+    const cat = getCategoryById(item.category);
+    const daysLeft = calculateDaysRemaining(item.expiryDate);
+    return [
+      item.name,
+      item.brand || 'Amul',
+      cat.name,
+      item.zone,
+      item.quantity,
+      item.unit,
+      item.price ?? '',
+      formatParlourStatusLabel(item.status),
+      formatRestockLabel(item.restockFlag),
+      item.opened ? 'Opened' : 'Sealed',
+      item.expiryDate,
+      daysLeft,
+      item.barcode || '',
+      item.lastAuditShift
+        ? `${item.lastAuditShift.toUpperCase()} (${item.lastAuditedAt?.slice(0, 10) || ''})`
+        : '',
+      item.notes || '',
+      item.addedAt.slice(0, 10),
+    ];
+  });
+
+  return { headers, rows };
+}
+
+function toCsvString(headers: string[], rows: (string | number | boolean | null | undefined)[][]): string {
   const escapeCsv = (val: unknown) => {
     if (val === undefined || val === null) return '""';
     const str = String(val).replace(/"/g, '""');
     return `"${str}"`;
   };
+  return [headers.join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join('\n');
+}
 
-  const rows = items.map((item) => [
-    escapeCsv(item.id),
-    escapeCsv(item.name),
-    escapeCsv(item.brand || ''),
-    escapeCsv(item.barcode || ''),
-    escapeCsv(item.category),
-    escapeCsv(item.zone),
-    escapeCsv(item.quantity),
-    escapeCsv(item.unit),
-    escapeCsv(item.price ?? ''),
-    escapeCsv(item.addedAt),
-    escapeCsv(item.expiryDate),
-    escapeCsv(item.opened),
-    escapeCsv(item.status),
+export function exportItemsAsCsv(items: PantryItem[], filenamePrefix = 'amul-parlour-ice-creams'): void {
+  const { headers, rows } = buildIceCreamExportRows(items);
+  // Prepend UTF-8 BOM so Microsoft Excel properly renders currency symbols (₹)
+  const csvContent = '\uFEFF' + toCsvString(headers, rows);
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  triggerFileDownload(blob, `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+export function exportRestockAsCsv(items: PantryItem[]): void {
+  const restockItems = items.filter(
+    (i) => i.restockFlag === 'need_more' || i.restockFlag === 'need_to_add' || i.quantity <= 0
+  );
+  const target = restockItems.length > 0 ? restockItems : items;
+  const headers = [
+    'Priority',
+    'Ice Cream Name',
+    'Brand',
+    'Freezer / Zone',
+    'Current Qty',
+    'Unit',
+    'Expiry Date',
+    'Notes',
+  ];
+  const rows = target.map((item) => [
+    formatRestockLabel(item.restockFlag),
+    item.name,
+    item.brand || 'Amul',
+    item.zone,
+    item.quantity,
+    item.unit,
+    item.expiryDate,
+    item.notes || '',
+  ]);
+  const csvContent = '\uFEFF' + toCsvString(headers, rows);
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  triggerFileDownload(blob, `amul-restock-list-${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+export async function exportParlourAsExcel(
+  items: PantryItem[],
+  audits?: BatchAuditLog[]
+): Promise<void> {
+  const auditLogs = audits ?? (await db.audits.orderBy('completedAt').reverse().toArray());
+  const { headers, rows } = buildIceCreamExportRows(items);
+
+  const restockItems = items.filter(
+    (i) => i.restockFlag === 'need_more' || i.restockFlag === 'need_to_add' || i.quantity <= 0
+  );
+
+  const restockHeaders = [
+    'Action Needed',
+    'Ice Cream Name',
+    'Brand',
+    'Freezer / Zone',
+    'Current Qty',
+    'Unit',
+    'Status',
+    'Expiry Date',
+  ];
+  const restockRows = restockItems.map((item) => [
+    item.restockFlag === 'need_to_add' || item.quantity <= 0 ? 'Need to Add' : 'Need More',
+    item.name,
+    item.brand || 'Amul',
+    item.zone,
+    item.quantity,
+    item.unit,
+    formatParlourStatusLabel(item.status),
+    item.expiryDate,
   ]);
 
-  const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  triggerFileDownload(blob, `amul-parlour-inventory-${new Date().toISOString().slice(0, 10)}.csv`);
+  const auditHeaders = [
+    'Date',
+    'Shift',
+    'Scope',
+    'Checked Ice Creams',
+    'Units Sold',
+    'Need More',
+    'Need to Add',
+    'Completed At',
+  ];
+  const auditRows = auditLogs.map((a) => [
+    a.date,
+    a.shift === 'morning' ? 'Morning Check' : 'Evening Check',
+    a.scopeLabel,
+    a.checkedCount,
+    a.totalUnitsSold,
+    a.needMoreCount,
+    a.needToAddCount,
+    a.completedAt,
+  ]);
+
+  const blob = buildXlsxBlob([
+    { name: 'Ice Creams', headers, rows },
+    { name: 'Need More & Add', headers: restockHeaders, rows: restockRows },
+    { name: 'Shift Audits', headers: auditHeaders, rows: auditRows },
+  ]);
+
+  triggerFileDownload(blob, `amul-parlour-report-${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
+export async function copyItemsAsSpreadsheetTsv(items: PantryItem[]): Promise<boolean> {
+  const { headers, rows } = buildIceCreamExportRows(items);
+  const escapeTsv = (val: unknown) =>
+    val === undefined || val === null ? '' : String(val).replace(/[\t\r\n]+/g, ' ');
+  const tsv = [
+    headers.join('\t'),
+    ...rows.map((r) => r.map(escapeTsv).join('\t')),
+  ].join('\n');
+
+  try {
+    await navigator.clipboard.writeText(tsv);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function normalizeZone(raw: unknown): Zone {
@@ -145,6 +311,7 @@ export function parseJsonBackup(jsonString: string): ParsedBackupResult {
     const parsed = JSON.parse(jsonString);
 
     let rawItems: unknown[] | null = null;
+    let rawAudits: unknown[] | undefined;
     let rawSettings: Partial<AppSettings> | undefined;
     let exportedAt: string | undefined;
 
@@ -154,6 +321,9 @@ export function parseJsonBackup(jsonString: string): ParsedBackupResult {
       const obj = parsed as Record<string, unknown>;
       if (Array.isArray(obj.items)) {
         rawItems = obj.items;
+        if (Array.isArray(obj.audits)) {
+          rawAudits = obj.audits;
+        }
         if (typeof obj.exportedAt === 'string') {
           exportedAt = obj.exportedAt;
         }
@@ -210,7 +380,7 @@ export function parseJsonBackup(jsonString: string): ParsedBackupResult {
           typeof item.imageUrl === 'string' && item.imageUrl.trim() ? item.imageUrl.trim() : undefined,
         category,
         zone: normalizeZone(item.zone),
-        quantity: Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1,
+        quantity: Number.isFinite(parsedQty) && parsedQty >= 0 ? parsedQty : 1,
         unit: typeof item.unit === 'string' && item.unit.trim() ? item.unit.trim() : 'pcs',
         price: parsedPrice !== undefined && Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : undefined,
         addedAt:
@@ -239,6 +409,29 @@ export function parseJsonBackup(jsonString: string): ParsedBackupResult {
       });
     }
 
+    const validAudits: BatchAuditLog[] = [];
+    if (rawAudits) {
+      for (const a of rawAudits) {
+        if (!a || typeof a !== 'object') continue;
+        const rec = a as Record<string, unknown>;
+        if (typeof rec.id === 'string' && (rec.shift === 'morning' || rec.shift === 'evening')) {
+          validAudits.push({
+            id: rec.id,
+            date: typeof rec.date === 'string' ? rec.date : new Date().toISOString().slice(0, 10),
+            shift: rec.shift,
+            completedAt:
+              typeof rec.completedAt === 'string' ? rec.completedAt : new Date().toISOString(),
+            scopeLabel: typeof rec.scopeLabel === 'string' ? rec.scopeLabel : 'All Parlour Ice Creams',
+            checkedCount: Number(rec.checkedCount) || 0,
+            totalUnitsSold: Number(rec.totalUnitsSold) || 0,
+            needMoreCount: Number(rec.needMoreCount) || 0,
+            needToAddCount: Number(rec.needToAddCount) || 0,
+            entries: Array.isArray(rec.entries) ? (rec.entries as BatchAuditLog['entries']) : [],
+          });
+        }
+      }
+    }
+
     if (validItems.length === 0 && rawItems.length > 0) {
       return {
         success: false,
@@ -251,6 +444,7 @@ export function parseJsonBackup(jsonString: string): ParsedBackupResult {
     return {
       success: true,
       items: validItems,
+      ...(validAudits.length > 0 ? { audits: validAudits } : {}),
       settings: rawSettings,
       skippedCount,
       exportedAt,
@@ -279,12 +473,18 @@ export async function applyBackupRestore(
   try {
     let settingsRestored = false;
 
-    await db.transaction('rw', db.items, db.settings, async () => {
+    await db.transaction('rw', db.items, db.audits, db.settings, async () => {
       if (mode === 'replace') {
         await db.items.clear();
+        if (parsed.audits) {
+          await db.audits.clear();
+        }
       }
       if (parsed.items.length > 0) {
         await db.items.bulkPut(parsed.items);
+      }
+      if (parsed.audits && parsed.audits.length > 0) {
+        await db.audits.bulkPut(parsed.audits);
       }
 
       if (restoreSettings && parsed.settings) {

@@ -7,6 +7,12 @@ import {
   X,
   MessageSquareText,
   ClipboardCheck,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Copy,
+  Printer,
+  ChevronDown,
 } from 'lucide-react';
 import { PantryItem, Zone, UrgencyLevel, ViewMode, RestockFlag } from '../../types';
 import { calculateDaysRemaining } from '../../utils/dateUtils';
@@ -18,6 +24,13 @@ import { DiscardPriceModal } from './DiscardPriceModal';
 import { EditItemModal } from './EditItemModal';
 import { clearSampleData, reSeedSampleData } from '../../db/sampleData';
 import { useSettings } from '../../hooks/useSettings';
+import {
+  exportItemsAsCsv,
+  exportRestockAsCsv,
+  exportParlourAsExcel,
+  exportItemsAsJson,
+  copyItemsAsSpreadsheetTsv,
+} from '../../utils/exportImport';
 
 interface PantryDashboardProps {
   items: PantryItem[];
@@ -70,10 +83,12 @@ export const PantryDashboard: React.FC<PantryDashboardProps> = ({
   const [selectedRestock, setSelectedRestock] = useState<RestockFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('days_asc');
 
-  // Modals state
+  // Modals & export menu state
   const [extendingItem, setExtendingItem] = useState<PantryItem | null>(null);
   const [discardingItem, setDiscardingItem] = useState<PantryItem | null>(null);
   const [editingItem, setEditingItem] = useState<PantryItem | null>(null);
+  const [isExportOpen, setIsExportOpen] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState<string | null>(null);
 
   // Urgent ice creams for "Scoop & Serve First" spotlight
   const urgentItems = useMemo(() => {
@@ -140,6 +155,18 @@ export const PantryDashboard: React.FC<PantryDashboardProps> = ({
     () => items.reduce((sum, i) => sum + (i.price || 0), 0),
     [items]
   );
+
+  const showExportFeedback = (msg: string) => {
+    setExportFeedback(msg);
+    window.setTimeout(() => setExportFeedback(null), 2600);
+  };
+
+  const exportTargetItems = filteredItems.length > 0 ? filteredItems : items;
+  const isFilteredView =
+    searchQuery.trim().length > 0 ||
+    selectedZone !== 'All' ||
+    selectedUrgency !== 'all' ||
+    selectedRestock !== 'all';
 
   const summaryChips = (
     <div className="space-y-2.5">
@@ -294,7 +321,125 @@ export const PantryDashboard: React.FC<PantryDashboardProps> = ({
           <option value="name_asc">Name (A-Z)</option>
           <option value="added_desc">Recently Added</option>
         </select>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setIsExportOpen((prev) => !prev)}
+            className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition active:scale-95"
+            aria-expanded={isExportOpen}
+            aria-label="Export ice creams"
+          >
+            <Download className="w-3.5 h-3.5 text-[#334155]" />
+            <span className="hidden sm:inline">Export</span>
+            <ChevronDown className="w-3.5 h-3.5 text-[#64748B]" />
+          </button>
+
+          {isExportOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-20"
+                onClick={() => setIsExportOpen(false)}
+                aria-hidden="true"
+              />
+              <div className="absolute right-0 mt-1.5 w-56 rounded-2xl bg-white border border-[#E2E8F0] shadow-lg p-1.5 z-30 space-y-0.5">
+                <div className="px-2.5 py-1.5 text-[10px] font-semibold text-[#64748B] uppercase tracking-wider">
+                  {isFilteredView
+                    ? `Exporting ${exportTargetItems.length} filtered`
+                    : `Exporting ${exportTargetItems.length} ice creams`}
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setIsExportOpen(false);
+                    await exportParlourAsExcel(exportTargetItems);
+                    showExportFeedback('Excel (.xlsx) workbook downloaded');
+                  }}
+                  className="w-full min-h-[38px] px-2.5 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] hover:bg-slate-100 flex items-center gap-2 transition"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-[#1E293B] shrink-0" />
+                  <span>Excel Workbook (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsExportOpen(false);
+                    exportItemsAsCsv(exportTargetItems);
+                    showExportFeedback('CSV spreadsheet downloaded');
+                  }}
+                  className="w-full min-h-[38px] px-2.5 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] hover:bg-slate-100 flex items-center gap-2 transition"
+                >
+                  <FileText className="w-4 h-4 text-[#334155] shrink-0" />
+                  <span>Inventory CSV (.csv)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsExportOpen(false);
+                    exportRestockAsCsv(items);
+                    showExportFeedback('Restock list CSV downloaded');
+                  }}
+                  className="w-full min-h-[38px] px-2.5 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] hover:bg-slate-100 flex items-center gap-2 transition"
+                >
+                  <FileText className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>Need More / Add CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setIsExportOpen(false);
+                    const ok = await copyItemsAsSpreadsheetTsv(exportTargetItems);
+                    showExportFeedback(
+                      ok ? 'Copied table for Excel / Google Sheets' : 'Clipboard access blocked'
+                    );
+                  }}
+                  className="w-full min-h-[38px] px-2.5 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] hover:bg-slate-100 flex items-center gap-2 transition"
+                >
+                  <Copy className="w-4 h-4 text-[#334155] shrink-0" />
+                  <span>Copy for Sheets (TSV)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsExportOpen(false);
+                    exportItemsAsJson(exportTargetItems, settings);
+                    showExportFeedback('JSON backup downloaded');
+                  }}
+                  className="w-full min-h-[38px] px-2.5 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] hover:bg-slate-100 flex items-center gap-2 transition"
+                >
+                  <Download className="w-4 h-4 text-[#334155] shrink-0" />
+                  <span>JSON Backup (.json)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsExportOpen(false);
+                    window.print();
+                  }}
+                  className="w-full min-h-[38px] px-2.5 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] hover:bg-slate-100 flex items-center gap-2 transition"
+                >
+                  <Printer className="w-4 h-4 text-[#334155] shrink-0" />
+                  <span>Print / Save PDF</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </div>
+
+      {exportFeedback && (
+        <div className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium flex items-center justify-between">
+          <span>{exportFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setExportFeedback(null)}
+            className="text-slate-300 hover:text-white"
+            aria-label="Dismiss"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Parlour Storage Zone Filter */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar flex-wrap sm:flex-nowrap">
