@@ -10,6 +10,7 @@ import {
   Volume2,
   Loader2,
   AlertCircle,
+  KeyRound,
 } from 'lucide-react';
 import { LiveServerMessage } from '@google/genai';
 import { PantryItem, ViewMode } from '../../types';
@@ -17,6 +18,7 @@ import { calculateDaysRemaining } from '../../utils/dateUtils';
 import { useSettings } from '../../hooks/useSettings';
 import {
   ChatTurnMessage,
+  GEMINI_KEY_CHANGED_EVENT,
   LiveSession,
   LiveVoiceName,
   base64Pcm24kToAudioBuffer,
@@ -30,6 +32,7 @@ import {
 interface ParlourAssistantViewProps {
   items: PantryItem[];
   viewMode: ViewMode;
+  onOpenSettings?: () => void;
 }
 
 const QUICK_PROMPTS = [
@@ -49,9 +52,16 @@ const VOICE_OPTIONS: { id: LiveVoiceName; label: string }[] = [
 export const ParlourAssistantView: React.FC<ParlourAssistantViewProps> = ({
   items,
   viewMode,
+  onOpenSettings,
 }) => {
   const { settings } = useSettings();
-  const configured = isGeminiConfigured();
+  const [configured, setConfigured] = useState(() => isGeminiConfigured());
+
+  useEffect(() => {
+    const syncKeyState = () => setConfigured(isGeminiConfigured());
+    window.addEventListener(GEMINI_KEY_CHANGED_EVENT, syncKeyState);
+    return () => window.removeEventListener(GEMINI_KEY_CHANGED_EVENT, syncKeyState);
+  }, []);
 
   const [messages, setMessages] = useState<ChatTurnMessage[]>([]);
   const [inputText, setInputText] = useState('');
@@ -639,30 +649,51 @@ export const ParlourAssistantView: React.FC<ParlourAssistantViewProps> = ({
             Conversation (Voice &amp; Typing)
           </span>
         </div>
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={handleClearChat}
-            className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 flex items-center gap-1 transition"
-          >
-            <Trash2 className="w-3 h-3" />
-            <span>Clear</span>
-          </button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 flex items-center gap-1 transition whitespace-nowrap"
+            >
+              <KeyRound className="w-3 h-3" />
+              <span>API Key</span>
+            </button>
+          )}
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearChat}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 flex items-center gap-1 transition whitespace-nowrap"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Clear</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Missing Key / Error Alert */}
       {!configured && (
-        <div className="mx-4 mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-          <div>
-            <p className="font-semibold">Gemini API key not configured in this build</p>
-            <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
-              Add <code className="font-mono">GEMINI_API_KEY</code> to your GitHub Repository
-              Secrets (for Pages) or <code className="font-mono">VITE_GEMINI_API_KEY</code> in
-              local <code className="font-mono">.env</code> to enable live typing and voice chat.
-            </p>
+        <div className="mx-4 mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+            <div>
+              <p className="font-semibold">Gemini API key not configured</p>
+              <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
+                Add a Custom API Key in Settings or set <code className="font-mono">VITE_GEMINI_API_KEY</code> to enable live typing and voice chat.
+              </p>
+            </div>
           </div>
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="px-3 py-1.5 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-[11px] font-semibold shrink-0 whitespace-nowrap"
+            >
+              Add Key
+            </button>
+          )}
         </div>
       )}
 

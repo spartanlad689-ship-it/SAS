@@ -300,6 +300,7 @@ export default function App() {
           <ParlourAssistantView
             items={activeItems}
             viewMode={viewMode}
+            onOpenSettings={() => setIsSettingsOpen(true)}
           />
         )}
 

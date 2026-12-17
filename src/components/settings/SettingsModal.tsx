@@ -17,6 +17,9 @@ import {
   Send,
   UserCheck,
   KeyRound,
+  Eye,
+  EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import { AlertRecipient, DateFormat, PantryItem } from '../../types';
 import { useSettings } from '../../hooks/useSettings';
@@ -36,6 +39,11 @@ import {
   getLowStockItems,
   getNormalizedRecipients,
 } from '../../utils/lowStockAlerts';
+import {
+  getCustomGeminiApiKey,
+  hasBuildGeminiApiKey,
+  setCustomGeminiApiKey,
+} from '../../utils/geminiParlour';
 import {
   getNotificationPermission,
   requestNotificationPermission,
@@ -88,10 +96,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [alertFeedback, setAlertFeedback] = useState<{ message: string; isError: boolean } | null>(
     null
   );
+  const [customApiKeyInput, setCustomApiKeyInput] = useState(() => getCustomGeminiApiKey());
+  const [showCustomApiKey, setShowCustomApiKey] = useState(false);
+  const [apiKeyFeedback, setApiKeyFeedback] = useState<string | null>(null);
   const [isTestingWebhook, setIsTestingWebhook] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   if (!isOpen) return null;
+
+  const savedCustomKey = getCustomGeminiApiKey();
+  const buildKeyAvailable = hasBuildGeminiApiKey();
 
   const handleCurrencyChange = async (currency: string) => {
     await updateSetting({ currency });
@@ -589,6 +603,102 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 {alertFeedback.message}
               </p>
+            )}
+          </div>
+
+          {/* 3c. Custom Gemini AI API Key */}
+          <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#334155]" />
+                <h4 className="text-xs font-semibold text-[#0F172A]">
+                  Custom Gemini API Key
+                </h4>
+              </div>
+              <span
+                className={`text-[11px] font-semibold ${
+                  savedCustomKey
+                    ? 'text-emerald-700'
+                    : buildKeyAvailable
+                      ? 'text-[#334155]'
+                      : 'text-amber-700'
+                }`}
+              >
+                {savedCustomKey
+                  ? 'Custom key active'
+                  : buildKeyAvailable
+                    ? 'Using default key'
+                    : 'Not set'}
+              </span>
+            </div>
+
+            <p className="text-[11px] text-[#64748B] leading-relaxed">
+              Stored locally in your browser only for Parlour AI voice &amp; text chat. Overrides the default key when set.
+            </p>
+
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex-1">
+                <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showCustomApiKey ? 'text' : 'password'}
+                  placeholder="AIza..."
+                  value={customApiKeyInput}
+                  onChange={(e) => {
+                    setCustomApiKeyInput(e.target.value);
+                    setApiKeyFeedback(null);
+                  }}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full min-h-[42px] pl-8 pr-9 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs font-mono text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/30"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCustomApiKey((prev) => !prev)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A]"
+                  aria-label={showCustomApiKey ? 'Hide API key' : 'Show API key'}
+                >
+                  {showCustomApiKey ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const trimmed = customApiKeyInput.trim();
+                  setCustomGeminiApiKey(trimmed);
+                  setCustomApiKeyInput(trimmed);
+                  setApiKeyFeedback(
+                    trimmed
+                      ? 'Custom Gemini API key saved locally on this device.'
+                      : 'Custom key cleared.'
+                  );
+                }}
+                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold transition active:scale-95 whitespace-nowrap"
+              >
+                Save
+              </button>
+
+              {savedCustomKey && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomGeminiApiKey('');
+                    setCustomApiKeyInput('');
+                    setApiKeyFeedback('Custom key removed. Reverted to default configuration.');
+                  }}
+                  className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-[#E2E8F0] text-[#0F172A] text-xs font-semibold transition whitespace-nowrap"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {apiKeyFeedback && (
+              <p className="text-xs font-medium text-emerald-700">{apiKeyFeedback}</p>
             )}
           </div>
 

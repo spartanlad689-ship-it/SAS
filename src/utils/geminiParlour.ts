@@ -12,8 +12,41 @@ export interface ChatTurnMessage {
 
 export type LiveVoiceName = 'Zephyr' | 'Kore' | 'Puck' | 'Fenrir';
 
+const CUSTOM_GEMINI_KEY_STORAGE = 'scan2save_custom_gemini_api_key_v1';
+export const GEMINI_KEY_CHANGED_EVENT = 'scan2save-gemini-key-changed';
+
+export function getCustomGeminiApiKey(): string {
+  try {
+    return (localStorage.getItem(CUSTOM_GEMINI_KEY_STORAGE) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setCustomGeminiApiKey(key: string): void {
+  const trimmed = key.trim();
+  try {
+    if (trimmed) {
+      localStorage.setItem(CUSTOM_GEMINI_KEY_STORAGE, trimmed);
+    } else {
+      localStorage.removeItem(CUSTOM_GEMINI_KEY_STORAGE);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  cachedTextAi = null;
+  cachedTextKey = '';
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(GEMINI_KEY_CHANGED_EVENT));
+  }
+}
+
+export function hasBuildGeminiApiKey(): boolean {
+  return (import.meta.env.VITE_GEMINI_API_KEY || '').trim().length > 0;
+}
+
 export function getGeminiApiKey(): string {
-  return (import.meta.env.VITE_GEMINI_API_KEY || '').trim();
+  return getCustomGeminiApiKey() || (import.meta.env.VITE_GEMINI_API_KEY || '').trim();
 }
 
 export function isGeminiConfigured(): boolean {
@@ -85,7 +118,7 @@ function getTextAiClient(): GoogleGenAI {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     throw new Error(
-      'Missing VITE_GEMINI_API_KEY. Set GEMINI_API_KEY in GitHub Secrets or VITE_GEMINI_API_KEY in your local .env file.'
+      'Missing Gemini API key. Add a Custom API Key in Parlour Settings or set VITE_GEMINI_API_KEY.'
     );
   }
   if (!cachedTextAi || cachedTextKey !== apiKey) {
@@ -179,7 +212,7 @@ export async function connectParlourLiveSession(params: {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     throw new Error(
-      'Missing VITE_GEMINI_API_KEY. Set GEMINI_API_KEY in GitHub Secrets or VITE_GEMINI_API_KEY in your local .env file.'
+      'Missing Gemini API key. Add a Custom API Key in Parlour Settings or set VITE_GEMINI_API_KEY.'
     );
   }
 
