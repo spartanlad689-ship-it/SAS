@@ -33,7 +33,7 @@ export const DiscardPriceModal: React.FC<DiscardPriceModalProps> = ({
         <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
           <div className="flex items-center gap-2 text-rose-700">
             <Trash2 className="w-4 h-4" />
-            <h3 className="text-base font-bold text-[#0F172A]">Mark as Discarded</h3>
+            <h3 className="text-base font-bold text-[#0F172A]">Mark as Spoiled</h3>
           </div>
           <button
             onClick={onClose}
@@ -46,7 +46,7 @@ export const DiscardPriceModal: React.FC<DiscardPriceModalProps> = ({
 
         <div className="py-4 space-y-3.5">
           <p className="text-xs text-[#64748B] leading-relaxed">
-            Discarding <strong className="text-[#0F172A]">{item.name}</strong>. What was its estimated cost so we can log it on your Impact page?
+            Logging spoilage for <strong className="text-[#0F172A]">{item.name}</strong>. What was its estimated cost so we can record it on your Savings page?
           </p>
 
           <div>
@@ -86,7 +86,7 @@ export const DiscardPriceModal: React.FC<DiscardPriceModalProps> = ({
             className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-rose-700 text-white font-semibold text-xs hover:bg-rose-800 transition flex items-center justify-center gap-1.5"
           >
             <Trash2 className="w-4 h-4" />
-            <span>Confirm Discard</span>
+            <span>Confirm Spoiled</span>
           </button>
         </div>
       </div>

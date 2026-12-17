@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Search } from 'lucide-react';
 import { COMMON_QUICK_PICKS, getCategoryById } from '../../db/categories';
-import { Zone } from '../../types';
+import { ViewMode, Zone } from '../../types';
 
 export interface QuickPickSelection {
   name: string;
@@ -13,9 +13,13 @@ export interface QuickPickSelection {
 
 interface QuickPickGridProps {
   onSelect: (selection: QuickPickSelection) => void;
+  viewMode?: ViewMode;
 }
 
-export const QuickPickGrid: React.FC<QuickPickGridProps> = ({ onSelect }) => {
+export const QuickPickGrid: React.FC<QuickPickGridProps> = ({
+  onSelect,
+  viewMode = 'mobile',
+}) => {
   const [search, setSearch] = useState('');
 
   const filtered = COMMON_QUICK_PICKS.filter((item) =>
@@ -28,14 +32,20 @@ export const QuickPickGrid: React.FC<QuickPickGridProps> = ({ onSelect }) => {
         <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
         <input
           type="text"
-          placeholder="Filter fresh staples (e.g. Milk, Eggs, Bread)..."
+          placeholder="Filter Amul tubs, cones, kulfi, shakes..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full min-h-[44px] pl-9 pr-3.5 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs font-medium text-[#0F172A] placeholder:text-slate-400 focus:ring-2 focus:ring-slate-400/30 focus:border-slate-400 focus:outline-none"
         />
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div
+        className={
+          viewMode === 'desktop'
+            ? 'grid grid-cols-2 sm:grid-cols-4 gap-2.5'
+            : 'grid grid-cols-2 gap-2.5'
+        }
+      >
         {filtered.map((item) => {
           const cat = getCategoryById(item.category);
           return (

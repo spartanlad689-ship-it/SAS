@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Calendar, Sparkles, Check } from 'lucide-react';
 import { Zone } from '../../types';
-import { FOOD_CATEGORIES, getCategoryById } from '../../db/categories';
+import { FOOD_CATEGORIES, PARLOUR_ZONES, getCategoryById } from '../../db/categories';
 import { addDaysToDate, getTodayIso, formatDateDisplay } from '../../utils/dateUtils';
 import { useSettings } from '../../hooks/useSettings';
 
@@ -25,8 +25,6 @@ interface ItemFormProps {
   onCancel?: () => void;
 }
 
-const ZONES: Zone[] = ['Fridge', 'Freezer', 'Pantry', 'Spice Rack', 'Countertop'];
-
 export const ItemForm: React.FC<ItemFormProps> = ({
   initialData,
   onSave,
@@ -34,27 +32,33 @@ export const ItemForm: React.FC<ItemFormProps> = ({
 }) => {
   const { settings } = useSettings();
 
+  const defaultCatId = initialData?.category || 'amul_tub_vanilla';
+
   const [name, setName] = useState(initialData?.name || '');
-  const [brand, setBrand] = useState(initialData?.brand || '');
+  const [brand, setBrand] = useState(initialData?.brand ?? 'Amul');
   const [barcode, setBarcode] = useState(initialData?.barcode || '');
   const [imageUrl, setImageUrl] = useState(initialData?.imageUrl || '');
-  const [category, setCategory] = useState(initialData?.category || 'milk');
+  const [category, setCategory] = useState(defaultCatId);
   const [zone, setZone] = useState<Zone>(
-    initialData?.zone || getCategoryById(initialData?.category || 'milk').recommendedZone
+    initialData?.zone || getCategoryById(defaultCatId).recommendedZone
   );
   const [quantity, setQuantity] = useState<number>(initialData?.quantity || 1);
-  const [unit, setUnit] = useState(initialData?.unit || 'pcs');
+  const [unit, setUnit] = useState(initialData?.unit || 'tub');
   const [price, setPrice] = useState(
     initialData?.price !== undefined ? String(initialData.price) : ''
   );
 
   const [expiryDate, setExpiryDate] = useState<string>(() => {
     if (initialData?.expiryDate) return initialData.expiryDate;
-    const cat = getCategoryById(initialData?.category || 'milk');
+    const cat = getCategoryById(defaultCatId);
     return addDaysToDate(getTodayIso(), cat.defaultShelfLifeDays);
   });
 
-  const [notes] = useState(initialData?.notes || '');
+  const [notes, setNotes] = useState(initialData?.notes || '');
+
+  const availableZones: Zone[] = PARLOUR_ZONES.includes(zone as (typeof PARLOUR_ZONES)[number])
+    ? PARLOUR_ZONES
+    : [...PARLOUR_ZONES, zone];
 
   const handleCategoryChange = (newCatId: string) => {
     setCategory(newCatId);
@@ -114,13 +118,13 @@ export const ItemForm: React.FC<ItemFormProps> = ({
 
       <div>
         <label htmlFor="item-name-input" className="block text-xs font-semibold text-[#0F172A] mb-1">
-          Item Name *
+          Ice Cream / Flavour Name *
         </label>
         <input
           id="item-name-input"
           type="text"
           required
-          placeholder="e.g. Greek Yogurt, Whole Milk, Sourdough"
+          placeholder="e.g. Amul Rajbhog 4L Tub, Tricone Choco, Punjabi Kulfi"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#E2E8F0] text-sm font-medium text-[#0F172A] placeholder:text-slate-400 focus:ring-2 focus:ring-slate-400/30 focus:border-slate-400 focus:outline-none"
@@ -135,7 +139,7 @@ export const ItemForm: React.FC<ItemFormProps> = ({
           <input
             id="brand-name-input"
             type="text"
-            placeholder="e.g. Amul, Chobani"
+            placeholder="e.g. Amul"
             value={brand}
             onChange={(e) => setBrand(e.target.value)}
             className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#0F172A] placeholder:text-slate-400 focus:ring-2 focus:ring-slate-400/30 focus:border-slate-400 focus:outline-none"
@@ -159,7 +163,7 @@ export const ItemForm: React.FC<ItemFormProps> = ({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="category-select" className="block text-xs font-semibold text-[#0F172A] mb-1">
-            Category
+            Ice Cream Category
           </label>
           <select
             id="category-select"
@@ -177,7 +181,7 @@ export const ItemForm: React.FC<ItemFormProps> = ({
 
         <div>
           <label htmlFor="zone-select" className="block text-xs font-semibold text-[#0F172A] mb-1">
-            Storage Zone
+            Freezer / Zone
           </label>
           <select
             id="zone-select"
@@ -185,7 +189,7 @@ export const ItemForm: React.FC<ItemFormProps> = ({
             onChange={(e) => setZone(e.target.value as Zone)}
             className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-medium text-[#0F172A] focus:ring-2 focus:ring-slate-400/30 focus:border-slate-400 focus:outline-none bg-white"
           >
-            {ZONES.map((z) => (
+            {availableZones.map((z) => (
               <option key={z} value={z}>
                 {z}
               </option>
@@ -216,7 +220,7 @@ export const ItemForm: React.FC<ItemFormProps> = ({
           <input
             id="item-unit-input"
             type="text"
-            placeholder="pcs, g, L"
+            placeholder="tub, pcs, L"
             value={unit}
             onChange={(e) => setUnit(e.target.value)}
             className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#0F172A] focus:ring-2 focus:ring-slate-400/30 focus:border-slate-400 focus:outline-none"
@@ -224,7 +228,7 @@ export const ItemForm: React.FC<ItemFormProps> = ({
         </div>
         <div>
           <label htmlFor="item-price-input" className="block text-xs font-semibold text-[#0F172A] mb-1">
-            Price ({settings.currency})
+            Stock Value ({settings.currency})
           </label>
           <input
             id="item-price-input"
@@ -239,12 +243,26 @@ export const ItemForm: React.FC<ItemFormProps> = ({
         </div>
       </div>
 
+      <div>
+        <label htmlFor="item-notes-input" className="block text-xs font-semibold text-[#0F172A] mb-1">
+          Batch / Cabinet Notes (optional)
+        </label>
+        <input
+          id="item-notes-input"
+          type="text"
+          placeholder="e.g. Freezer #2 top rack, weekend rush stock"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#0F172A] placeholder:text-slate-400 focus:ring-2 focus:ring-slate-400/30 focus:border-slate-400 focus:outline-none"
+        />
+      </div>
+
       {/* Expiry Date Section */}
       <div className="p-3.5 rounded-xl bg-slate-50 border border-[#E2E8F0] space-y-2.5">
         <div className="flex items-center justify-between">
           <label htmlFor="item-expiry-date-input" className="text-xs font-semibold text-[#0F172A] flex items-center gap-1.5">
             <Calendar className="w-4 h-4 text-[#475569]" />
-            <span>Expiry Date *</span>
+            <span>Expiry / Best Before *</span>
           </label>
           <span className="text-xs font-semibold text-[#334155] tabular-nums">
             {formatDateDisplay(expiryDate, settings.dateFormat)}
@@ -304,7 +322,7 @@ export const ItemForm: React.FC<ItemFormProps> = ({
           className="flex-1 min-h-[44px] py-3 px-4 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-xs active:scale-95 transition flex items-center justify-center gap-1.5"
         >
           <Check className="w-4 h-4 stroke-[2.25]" />
-          <span>Save to Pantry</span>
+          <span>Save Ice Cream</span>
         </button>
       </div>
     </form>

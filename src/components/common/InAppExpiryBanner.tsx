@@ -38,7 +38,7 @@ export const InAppExpiryBanner: React.FC<InAppExpiryBannerProps> = ({
           </div>
           <div>
             <h4 className="text-xs font-semibold text-[#0F172A]">
-              Pantry Expiry Reminder
+              Parlour Ice Cream Expiry Reminder
             </h4>
             <p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">
               {expiredCount > 0 ? (
@@ -52,7 +52,7 @@ export const InAppExpiryBanner: React.FC<InAppExpiryBannerProps> = ({
                 </>
               ) : (
                 <>
-                  <span className="font-semibold text-amber-700 tabular-nums">{urgentItems.length} items</span> expiring within {reminderDays} days.
+                  <span className="font-semibold text-amber-700 tabular-nums">{urgentItems.length} ice creams</span> expiring within {reminderDays} days.
                 </>
               )}
             </p>
@@ -60,7 +60,7 @@ export const InAppExpiryBanner: React.FC<InAppExpiryBannerProps> = ({
               onClick={onFilterUrgent}
               className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-[#1E293B] hover:text-[#0F172A] underline decoration-slate-300 underline-offset-2"
             >
-              <span>Review urgent items</span>
+              <span>Review urgent ice creams</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>

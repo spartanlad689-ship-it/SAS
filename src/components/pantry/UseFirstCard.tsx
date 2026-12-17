@@ -8,28 +8,34 @@ interface UseFirstCardProps {
   urgentItems: PantryItem[];
   onMarkConsumed: (id: string) => void;
   onExtend: (item: PantryItem) => void;
+  noHorizontalMargin?: boolean;
 }
 
 export const UseFirstCard: React.FC<UseFirstCardProps> = ({
   urgentItems,
   onMarkConsumed,
   onExtend,
+  noHorizontalMargin = false,
 }) => {
   const topThree = urgentItems.slice(0, 3);
 
   if (topThree.length === 0) return null;
 
   return (
-    <div className="mx-4 mb-4 rounded-2xl bg-white border border-[#E2E8F0] overflow-hidden">
+    <div
+      className={`${
+        noHorizontalMargin ? '' : 'mx-4 mb-4'
+      } rounded-2xl bg-white border border-[#E2E8F0] overflow-hidden`}
+    >
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
         <div className="flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
           <div>
             <h3 className="text-sm font-semibold text-[#0F172A] leading-tight">
-              Use First
+              Scoop &amp; Serve First
             </h3>
             <p className="text-[11px] text-[#64748B]">
-              Items expiring soonest
+              Priority ice creams expiring soonest
             </p>
           </div>
         </div>
@@ -92,11 +98,11 @@ export const UseFirstCard: React.FC<UseFirstCardProps> = ({
                 <button
                   onClick={() => onMarkConsumed(item.id)}
                   className="min-h-[36px] flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-[#E2E8F0] text-[#0F172A] font-semibold text-xs transition active:scale-95"
-                  title="Mark Consumed"
-                  aria-label="Mark Consumed"
+                  title="Mark Sold"
+                  aria-label="Mark Sold"
                 >
                   <Check className="w-3.5 h-3.5 stroke-[2.25]" />
-                  <span>Used</span>
+                  <span>Sold</span>
                 </button>
               </div>
             </div>

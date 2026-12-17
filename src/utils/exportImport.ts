@@ -30,7 +30,18 @@ export interface ImportResult {
   error?: string;
 }
 
-const VALID_ZONES: Zone[] = ['Fridge', 'Freezer', 'Pantry', 'Spice Rack', 'Countertop'];
+const VALID_ZONES: Zone[] = [
+  'Deep Freezer',
+  'Scooping Cabinet',
+  'Chiller',
+  'Topping Bar',
+  'Dry Store',
+  'Fridge',
+  'Freezer',
+  'Pantry',
+  'Spice Rack',
+  'Countertop',
+];
 const VALID_STATUSES: ItemStatus[] = ['active', 'consumed', 'discarded', 'donated'];
 
 function triggerFileDownload(blob: Blob, filename: string): void {
@@ -60,6 +71,7 @@ export function exportItemsAsJson(items: PantryItem[], settings?: AppSettings): 
             dateFormat: settings.dateFormat,
             soundEnabled: settings.soundEnabled,
             notificationsEnabled: settings.notificationsEnabled,
+            viewMode: settings.viewMode,
           },
         }
       : {}),
@@ -67,7 +79,7 @@ export function exportItemsAsJson(items: PantryItem[], settings?: AppSettings): 
 
   const jsonStr = JSON.stringify(backup, null, 2);
   const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
-  triggerFileDownload(blob, `scan2save-backup-${new Date().toISOString().slice(0, 10)}.json`);
+  triggerFileDownload(blob, `amul-parlour-backup-${new Date().toISOString().slice(0, 10)}.json`);
 }
 
 export function exportItemsAsCsv(items: PantryItem[]): void {
@@ -111,14 +123,14 @@ export function exportItemsAsCsv(items: PantryItem[]): void {
 
   const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  triggerFileDownload(blob, `scan2save-inventory-${new Date().toISOString().slice(0, 10)}.csv`);
+  triggerFileDownload(blob, `amul-parlour-inventory-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
 function normalizeZone(raw: unknown): Zone {
   if (typeof raw === 'string' && VALID_ZONES.includes(raw as Zone)) {
     return raw as Zone;
   }
-  return 'Pantry';
+  return 'Deep Freezer';
 }
 
 function normalizeStatus(raw: unknown): ItemStatus {
@@ -156,7 +168,7 @@ export function parseJsonBackup(jsonString: string): ParsedBackupResult {
         success: false,
         items: [],
         skippedCount: 0,
-        error: 'Expected a Scan2Save backup object or a JSON array of pantry items.',
+        error: 'Expected a Scan2Save backup object or a JSON array of ice cream records.',
       };
     }
 
@@ -214,6 +226,15 @@ export function parseJsonBackup(jsonString: string): ParsedBackupResult {
         openedAt: typeof item.openedAt === 'string' ? item.openedAt : undefined,
         status: normalizeStatus(item.status),
         statusAt: typeof item.statusAt === 'string' ? item.statusAt : undefined,
+        restockFlag:
+          item.restockFlag === 'need_more' || item.restockFlag === 'need_to_add'
+            ? item.restockFlag
+            : 'ok',
+        lastAuditedAt: typeof item.lastAuditedAt === 'string' ? item.lastAuditedAt : undefined,
+        lastAuditShift:
+          item.lastAuditShift === 'morning' || item.lastAuditShift === 'evening'
+            ? item.lastAuditShift
+            : undefined,
         notes: typeof item.notes === 'string' && item.notes.trim() ? item.notes.trim() : undefined,
       });
     }
@@ -223,7 +244,7 @@ export function parseJsonBackup(jsonString: string): ParsedBackupResult {
         success: false,
         items: [],
         skippedCount,
-        error: 'No valid pantry items found in the selected JSON file.',
+        error: 'No valid ice cream records found in the selected JSON file.',
       };
     }
 
@@ -288,6 +309,10 @@ export async function applyBackupRestore(
             typeof incoming.notificationsEnabled === 'boolean'
               ? incoming.notificationsEnabled
               : existing.notificationsEnabled,
+          viewMode:
+            incoming.viewMode === 'mobile' || incoming.viewMode === 'desktop'
+              ? incoming.viewMode
+              : existing.viewMode,
           sampleDataSeeded: mode === 'replace' ? false : existing.sampleDataSeeded,
         };
         await db.settings.put(nextSettings);

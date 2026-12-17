@@ -2,56 +2,50 @@ import { OpenFoodFactsProduct } from '../types';
 import { FOOD_CATEGORIES } from '../db/categories';
 
 /**
- * Maps OpenFoodFacts categories or keywords to the best Scan2Save pantry category.
+ * Maps OpenFoodFacts categories or keywords to the best Amul Parlour stock category.
  */
 export function mapOffCategoryToPantryCategory(categoriesStr = '', productName = ''): string {
   const text = `${categoriesStr} ${productName}`.toLowerCase();
 
-  if (text.includes('milk') || text.includes('lait') || text.includes('leche')) {
-    if (text.includes('oat') || text.includes('almond') || text.includes('soy') || text.includes('plant')) {
-      return 'plant_milk';
-    }
-    return 'milk';
+  if (text.includes('kulfi')) return 'amul_kulfi';
+  if (text.includes('tricone') || text.includes('cone')) return 'amul_cones';
+  if (text.includes('chocobar') || text.includes('bar') || text.includes('stick') || text.includes('epic') || text.includes('frostik')) {
+    return 'amul_sticks';
   }
-  if (text.includes('yogurt') || text.includes('yaourt') || text.includes('curd') || text.includes('dahi')) return 'yogurt';
-  if (text.includes('egg') || text.includes('oeuf')) return 'eggs';
-  if (text.includes('cheese') || text.includes('fromage') || text.includes('paneer')) {
-    if (text.includes('mozzarella') || text.includes('paneer') || text.includes('brie') || text.includes('cream cheese')) {
-      return 'cheese_soft';
-    }
-    return 'cheese_hard';
+  if (text.includes('cup') || text.includes('sundae')) return 'amul_cups';
+  if (text.includes('rajbhog') || text.includes('kesar') || text.includes('pista')) return 'amul_tub_kesar_pista';
+  if (text.includes('mango') || text.includes('alphonso') || text.includes('strawberry')) return 'amul_tub_mango';
+  if (text.includes('butterscotch') || text.includes('caramel') || text.includes('nut')) return 'amul_tub_butterscotch';
+  if (text.includes('chocolate') || text.includes('choco') || text.includes('belgian') || text.includes('brownie')) {
+    if (text.includes('syrup') || text.includes('sauce') || text.includes('fudge')) return 'syrups_sauces';
+    if (text.includes('chip')) return 'dry_toppings';
+    return 'amul_tub_chocolate';
   }
-  if (text.includes('bread') || text.includes('pain') || text.includes('toast') || text.includes('loaf')) return 'bread';
-  if (text.includes('chicken') || text.includes('poultry') || text.includes('turkey')) return 'chicken_fresh';
-  if (text.includes('beef') || text.includes('steak') || text.includes('pork') || text.includes('meat')) return 'beef_meat_fresh';
-  if (text.includes('fish') || text.includes('salmon') || text.includes('tuna') || text.includes('shrimp') || text.includes('seafood')) return 'fish_seafood';
-  if (text.includes('pasta') || text.includes('spaghetti') || text.includes('noodle') || text.includes('macaroni') || text.includes('rice')) return 'rice_pasta';
-  if (text.includes('cereal') || text.includes('oat') || text.includes('granola') || text.includes('muesli')) return 'cereals_oats';
-  if (text.includes('canned') || text.includes('beans') || text.includes('conserve')) return 'canned_goods';
-  if (text.includes('lentil') || text.includes('dal') || text.includes('pulse')) return 'pulses_lentils';
-  if (text.includes('tomato') || text.includes('tomate')) return 'tomatoes';
-  if (text.includes('banana') || text.includes('banane')) return 'bananas';
-  if (text.includes('apple') || text.includes('pomme')) return 'apples';
-  if (text.includes('berry') || text.includes('strawberry') || text.includes('blueberry')) return 'berries';
-  if (text.includes('spinach') || text.includes('salad') || text.includes('lettuce')) return 'leafy_greens';
-  if (text.includes('juice') || text.includes('jus')) return 'fruit_juice';
-  if (text.includes('sauce') || text.includes('ketchup') || text.includes('mayo') || text.includes('mustard')) return 'sauces_condiments';
-  if (text.includes('oil') || text.includes('huile') || text.includes('ghee')) return 'cooking_oil';
-  if (text.includes('jam') || text.includes('honey') || text.includes('confiture') || text.includes('miel')) return 'jam_honey';
-  if (text.includes('spice') || text.includes('pepper') || text.includes('salt') || text.includes('curry')) return 'spices_herbs';
-  if (text.includes('coffee') || text.includes('tea') || text.includes('cafe')) return 'coffee_tea';
-  if (text.includes('biscuit') || text.includes('cookie') || text.includes('chip') || text.includes('cracker') || text.includes('snack')) return 'snacks_crackers';
-  if (text.includes('ice cream') || text.includes('glace')) return 'ice_cream';
-  if (text.includes('frozen') || text.includes('surgele')) return 'frozen_veggies';
+  if (text.includes('vanilla') || text.includes('ice cream') || text.includes('glace') || text.includes('frozen dessert')) {
+    return 'amul_tub_vanilla';
+  }
+  if (text.includes('kool') || text.includes('lassi') || text.includes('buttermilk') || text.includes('chaas') || text.includes('flavoured milk')) {
+    return 'amul_kool';
+  }
+  if (text.includes('cream')) return 'amul_cream';
+  if (text.includes('milk') || text.includes('taaza') || text.includes('gold') || text.includes('lait')) {
+    return 'amul_milk';
+  }
+  if (text.includes('butter') || text.includes('paneer') || text.includes('cheese') || text.includes('mithai')) {
+    return 'amul_dairy_extras';
+  }
+  if (text.includes('syrup') || text.includes('sauce') || text.includes('topping') || text.includes('honey')) {
+    return 'syrups_sauces';
+  }
+  if (text.includes('wafer') || text.includes('waffle') || text.includes('biscuit')) return 'waffle_cones';
 
-  // Fallback to searching category names
   for (const cat of FOOD_CATEGORIES) {
     if (text.includes(cat.name.toLowerCase())) {
       return cat.id;
     }
   }
 
-  return 'canned_goods';
+  return 'amul_tub_vanilla';
 }
 
 export interface FetchBarcodeResult {
@@ -74,19 +68,19 @@ export async function lookupBarcodeOpenFoodFacts(barcode: string): Promise<Fetch
     return {
       success: false,
       isOffline: true,
-      error: 'Device is offline. You can enter item details manually and the barcode will be saved.',
+      error: 'Device is offline. You can enter parlour item details manually and the barcode will be saved.',
     };
   }
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000); // 6s timeout
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
 
     const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(cleanBarcode)}.json`;
     const response = await fetch(url, {
       signal: controller.signal,
       headers: {
-        'User-Agent': 'Scan2Save - Progressive Web App - Food Waste Tracker',
+        'User-Agent': 'Scan2Save Amul Parlour - Progressive Web App',
       },
     });
 
@@ -114,7 +108,7 @@ export async function lookupBarcodeOpenFoodFacts(barcode: string): Promise<Fetch
         success: true,
         product: {
           barcode: cleanBarcode,
-          name: name || 'Scanned Food Item',
+          name: name || 'Scanned Parlour Item',
           brand,
           imageUrl,
           category,
@@ -128,9 +122,10 @@ export async function lookupBarcodeOpenFoodFacts(barcode: string): Promise<Fetch
       };
     }
   } catch (err: unknown) {
-    const message = err instanceof Error && err.name === 'AbortError'
-      ? 'Product lookup timed out. You can fill in details manually.'
-      : 'Network lookup failed or connection was interrupted.';
+    const message =
+      err instanceof Error && err.name === 'AbortError'
+        ? 'Product lookup timed out. You can fill in details manually.'
+        : 'Network lookup failed or connection was interrupted.';
 
     return {
       success: false,

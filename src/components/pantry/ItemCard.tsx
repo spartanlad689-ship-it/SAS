@@ -11,7 +11,7 @@ import {
   Lock,
   Unlock,
 } from 'lucide-react';
-import { PantryItem } from '../../types';
+import { PantryItem, RestockFlag } from '../../types';
 import { getExpiryStatus, formatDateDisplay } from '../../utils/dateUtils';
 import { getCategoryById } from '../../db/categories';
 import { useSettings } from '../../hooks/useSettings';
@@ -21,6 +21,7 @@ interface ItemCardProps {
   onMarkConsumed: (id: string) => void;
   onRequestDiscard: (item: PantryItem) => void;
   onMarkDonated: (id: string) => void;
+  onSetRestockFlag: (id: string, flag: RestockFlag) => void;
   onRequestExtend: (item: PantryItem) => void;
   onRequestEdit: (item: PantryItem) => void;
   onDeleteItem: (id: string) => void;
@@ -32,6 +33,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
   onMarkConsumed,
   onRequestDiscard,
   onMarkDonated,
+  onSetRestockFlag,
   onRequestExtend,
   onRequestEdit,
   onDeleteItem,
@@ -41,6 +43,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const status = getExpiryStatus(item.expiryDate);
   const cat = getCategoryById(item.category);
+  const restockFlag: RestockFlag = item.restockFlag || 'ok';
 
   return (
     <div className="relative rounded-2xl bg-white border border-[#E2E8F0] transition-colors">
@@ -73,6 +76,16 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                 {item.opened && (
                   <span className="text-[11px] font-medium text-amber-700">
                     &middot; Opened
+                  </span>
+                )}
+                {restockFlag === 'need_more' && (
+                  <span className="text-[11px] font-semibold text-amber-700">
+                    &middot; Need More
+                  </span>
+                )}
+                {restockFlag === 'need_to_add' && (
+                  <span className="text-[11px] font-semibold text-rose-700">
+                    &middot; Need to Add
                   </span>
                 )}
               </div>
@@ -147,7 +160,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                     className="w-full min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-slate-100 font-medium transition text-left text-[#334155]"
                   >
                     <HeartHandshake className="w-3.5 h-3.5 text-[#334155]" />
-                    <span>Mark as Donated</span>
+                    <span>Promo / Comp</span>
                   </button>
                   <div className="h-px bg-slate-100 my-1" />
                   <button
@@ -158,7 +171,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                     className="w-full min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-rose-50 text-rose-700 font-medium transition text-left"
                   >
                     <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                    <span>Delete item</span>
+                    <span>Delete ice cream</span>
                   </button>
                 </div>
               </>
@@ -207,24 +220,55 @@ export const ItemCard: React.FC<ItemCardProps> = ({
           </button>
         </div>
 
-        {/* Primary Action Row: Consumed | Discard | Extend */}
-        <div className="mt-3 flex items-center gap-2">
+        {/* Restock Quick Flags: Need More | Need to Add */}
+        <div className="mt-2.5 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              onSetRestockFlag(item.id, restockFlag === 'need_more' ? 'ok' : 'need_more')
+            }
+            className={`flex-1 min-h-[34px] py-1 px-2.5 rounded-lg text-[11px] font-semibold border transition active:scale-95 whitespace-nowrap ${
+              restockFlag === 'need_more'
+                ? 'bg-amber-600 text-white border-amber-600'
+                : 'bg-slate-50 text-[#64748B] border-[#E2E8F0] hover:text-[#0F172A]'
+            }`}
+          >
+            Need More
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onSetRestockFlag(item.id, restockFlag === 'need_to_add' ? 'ok' : 'need_to_add')
+            }
+            className={`flex-1 min-h-[34px] py-1 px-2.5 rounded-lg text-[11px] font-semibold border transition active:scale-95 whitespace-nowrap ${
+              restockFlag === 'need_to_add'
+                ? 'bg-rose-700 text-white border-rose-700'
+                : 'bg-slate-50 text-[#64748B] border-[#E2E8F0] hover:text-[#0F172A]'
+            }`}
+          >
+            Need to Add
+          </button>
+        </div>
+
+        {/* Primary Action Row: Sold | Spoiled | Extend */}
+        <div className="mt-2 flex items-center gap-2">
           <button
             onClick={() => onMarkConsumed(item.id)}
             className="flex-1 min-h-[42px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white font-medium text-xs active:scale-95 transition"
-            title="Mark as Consumed"
+            title="Mark as Sold"
           >
             <Check className="w-3.5 h-3.5 stroke-[2.25]" />
-            <span>Consumed</span>
+            <span>Sold</span>
           </button>
 
           <button
             onClick={() => onRequestDiscard(item)}
             className="min-h-[42px] flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl bg-slate-50 hover:bg-rose-50 text-[#334155] hover:text-rose-700 border border-[#E2E8F0] hover:border-rose-200 font-medium text-xs active:scale-95 transition"
-            title="Mark as Discarded"
+            title="Mark as Spoiled"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Discard</span>
+            <span>Spoiled</span>
           </button>
 
           <button

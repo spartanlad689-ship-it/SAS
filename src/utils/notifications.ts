@@ -63,12 +63,12 @@ export async function checkAndSendExpiryNotifications(
     const title =
       expiringItems.length === 1
         ? `⚠️ ${expiringItems[0].name} expires soon!`
-        : `⚠️ ${expiringItems.length} items in your pantry expire soon!`;
+        : `⚠️ ${expiringItems.length} ice creams in your parlour expire soon!`;
 
     const body =
       expiringItems.length === 1
-        ? `Use "${expiringItems[0].name}" in your ${expiringItems[0].zone} before it spoils.`
-        : `${expiringItems.slice(0, 3).map((i) => i.name).join(', ')}${expiringItems.length > 3 ? '...' : ''} need to be used soon!`;
+        ? `Scoop or sell "${expiringItems[0].name}" in ${expiringItems[0].zone} before it spoils.`
+        : `${expiringItems.slice(0, 3).map((i) => i.name).join(', ')}${expiringItems.length > 3 ? '...' : ''} need to be sold soon!`;
 
     new Notification(title, {
       body,

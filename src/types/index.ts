@@ -1,6 +1,21 @@
-export type Zone = 'Fridge' | 'Freezer' | 'Pantry' | 'Spice Rack' | 'Countertop';
+export type ParlourZone =
+  | 'Deep Freezer'
+  | 'Scooping Cabinet'
+  | 'Chiller'
+  | 'Topping Bar'
+  | 'Dry Store';
+
+export type LegacyZone = 'Fridge' | 'Freezer' | 'Pantry' | 'Spice Rack' | 'Countertop';
+
+export type Zone = ParlourZone | LegacyZone;
+
+export type ViewMode = 'mobile' | 'desktop';
 
 export type ItemStatus = 'active' | 'consumed' | 'discarded' | 'donated';
+
+export type RestockFlag = 'ok' | 'need_more' | 'need_to_add';
+
+export type AuditShift = 'morning' | 'evening';
 
 export type DateFormat = 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
 
@@ -22,7 +37,37 @@ export interface PantryItem {
   openedAt?: string; // ISO date string
   status: ItemStatus;
   statusAt?: string; // ISO date string
+  restockFlag?: RestockFlag;
+  lastAuditedAt?: string; // ISO date string
+  lastAuditShift?: AuditShift;
   notes?: string;
+}
+
+export interface BatchAuditEntry {
+  itemId: string;
+  name: string;
+  category: string;
+  zone: Zone;
+  unit: string;
+  expectedQty: number;
+  actualQty: number;
+  soldQty: number;
+  addedQty: number;
+  restockFlag: RestockFlag;
+  opened: boolean;
+}
+
+export interface BatchAuditLog {
+  id: string;
+  shift: AuditShift;
+  date: string; // YYYY-MM-DD
+  completedAt: string; // ISO timestamp
+  scopeLabel: string;
+  checkedCount: number;
+  totalUnitsSold: number;
+  needMoreCount: number;
+  needToAddCount: number;
+  entries: BatchAuditEntry[];
 }
 
 export interface CategoryDef {
@@ -32,7 +77,13 @@ export interface CategoryDef {
   defaultShelfLifeDays: number; // Unopened
   openedShelfLifeDays: number; // After opening
   recommendedZone: Zone;
-  group: 'Dairy & Eggs' | 'Produce' | 'Meat & Seafood' | 'Bakery' | 'Pantry & Dry' | 'Frozen' | 'Beverages' | 'Condiments & Spices' | 'Prepared & Leftovers';
+  group:
+    | 'Scooping Tubs'
+    | 'Novelties & Cones'
+    | 'Dairy & Shakes'
+    | 'Toppings & Syrups'
+    | 'Dry & Cones'
+    | 'Other';
 }
 
 export interface AppSettings {
@@ -43,6 +94,7 @@ export interface AppSettings {
   soundEnabled: boolean;
   notificationsEnabled: boolean;
   sampleDataSeeded: boolean;
+  viewMode?: ViewMode;
 }
 
 export type UrgencyLevel = 'urgent' | 'soon' | 'fresh';

@@ -7,7 +7,7 @@ import {
   Plus,
   PackageCheck,
 } from 'lucide-react';
-import { PantryItem } from '../../types';
+import { PantryItem, ViewMode } from '../../types';
 import { BarcodeScanner } from './BarcodeScanner';
 import { QuickPickGrid, QuickPickSelection } from './QuickPickGrid';
 import { ItemForm, ItemFormData } from './ItemForm';
@@ -19,6 +19,8 @@ type AddTab = 'scan' | 'quick' | 'manual';
 
 interface AddItemViewProps {
   existingItems: PantryItem[];
+  viewMode: ViewMode;
+  initialPrefill?: Partial<ItemFormData> | null;
   onAddItem: (data: ItemFormData) => Promise<string>;
   onUpdateQuantity: (id: string, currentQty: number) => Promise<void>;
   onComplete: () => void;
@@ -26,14 +28,19 @@ interface AddItemViewProps {
 
 export const AddItemView: React.FC<AddItemViewProps> = ({
   existingItems,
+  viewMode,
+  initialPrefill,
   onAddItem,
   onUpdateQuantity,
   onComplete,
 }) => {
-  const [activeTab, setActiveTab] = useState<AddTab>('scan');
+  const isDesktop = viewMode === 'desktop';
+  const [activeTab, setActiveTab] = useState<AddTab>(initialPrefill ? 'manual' : 'quick');
   const [isLookingUp, setIsLookingUp] = useState(false);
   const [lookupMessage, setLookupMessage] = useState<string | null>(null);
-  const [prefilledData, setPrefilledData] = useState<Partial<ItemFormData> | null>(null);
+  const [prefilledData, setPrefilledData] = useState<Partial<ItemFormData> | null>(
+    initialPrefill || null
+  );
   const [duplicateItem, setDuplicateItem] = useState<{
     existing: PantryItem;
     scannedBarcode: string;
@@ -57,7 +64,7 @@ export const AddItemView: React.FC<AddItemViewProps> = ({
 
   const proceedWithBarcodeLookup = async (barcode: string) => {
     setIsLookingUp(true);
-    setLookupMessage('Looking up product details from Open Food Facts...');
+    setLookupMessage('Looking up Amul / parlour ice cream details...');
 
     try {
       const result = await lookupBarcodeOpenFoodFacts(barcode);
@@ -66,13 +73,13 @@ export const AddItemView: React.FC<AddItemViewProps> = ({
         const cat = getCategoryById(result.product.category);
         setPrefilledData({
           name: result.product.name,
-          brand: result.product.brand,
+          brand: result.product.brand || 'Amul',
           barcode: result.product.barcode,
           imageUrl: result.product.imageUrl,
           category: result.product.category,
           zone: cat.recommendedZone,
           quantity: 1,
-          unit: 'pcs',
+          unit: 'tub',
           expiryDate: addDaysToDate(getTodayIso(), cat.defaultShelfLifeDays),
         });
         setLookupMessage(null);
@@ -80,26 +87,28 @@ export const AddItemView: React.FC<AddItemViewProps> = ({
       } else {
         setPrefilledData({
           name: '',
+          brand: 'Amul',
           barcode: barcode,
-          category: 'milk',
-          zone: 'Fridge',
+          category: 'amul_tub_vanilla',
+          zone: 'Deep Freezer',
           quantity: 1,
-          unit: 'pcs',
-          expiryDate: addDaysToDate(getTodayIso(), 7),
+          unit: 'tub',
+          expiryDate: addDaysToDate(getTodayIso(), 180),
         });
         setLookupMessage(
-          result.error || 'Product not found in database. Please enter item details.'
+          result.error || 'Product not found in database. Please enter ice cream details.'
         );
         setActiveTab('manual');
       }
     } catch {
       setPrefilledData({
+        brand: 'Amul',
         barcode: barcode,
-        category: 'milk',
-        zone: 'Fridge',
+        category: 'amul_tub_vanilla',
+        zone: 'Deep Freezer',
         quantity: 1,
-        unit: 'pcs',
-        expiryDate: addDaysToDate(getTodayIso(), 7),
+        unit: 'tub',
+        expiryDate: addDaysToDate(getTodayIso(), 180),
       });
       setActiveTab('manual');
     } finally {
@@ -111,6 +120,7 @@ export const AddItemView: React.FC<AddItemViewProps> = ({
     const cat = getCategoryById(selection.category);
     setPrefilledData({
       name: selection.name,
+      brand: 'Amul',
       category: selection.category,
       zone: selection.zone,
       quantity: selection.quantity,
@@ -126,9 +136,28 @@ export const AddItemView: React.FC<AddItemViewProps> = ({
   };
 
   return (
-    <div className="px-4 py-4 max-w-md mx-auto pb-28">
+    <div
+      className={
+        isDesktop ? 'px-6 py-6 max-w-3xl mx-auto' : 'px-4 py-4 max-w-md mx-auto pb-28'
+      }
+    >
       {/* Tab Switcher */}
       <div className="flex rounded-xl bg-slate-100 border border-[#E2E8F0] p-1 mb-4">
+        <button
+          onClick={() => {
+            setActiveTab('quick');
+            setLookupMessage(null);
+          }}
+          className={`flex-1 min-h-[40px] py-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
+            activeTab === 'quick'
+              ? 'bg-white text-[#0F172A] shadow-2xs border border-[#E2E8F0]'
+              : 'text-[#64748B] hover:text-[#0F172A]'
+          }`}
+        >
+          <LayoutGrid className="w-4 h-4" />
+          <span>Amul Quick Pick</span>
+        </button>
+
         <button
           onClick={() => {
             setActiveTab('scan');
@@ -142,21 +171,6 @@ export const AddItemView: React.FC<AddItemViewProps> = ({
         >
           <ScanBarcode className="w-4 h-4" />
           <span>Barcode</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveTab('quick');
-            setLookupMessage(null);
-          }}
-          className={`flex-1 min-h-[40px] py-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
-            activeTab === 'quick'
-              ? 'bg-white text-[#0F172A] shadow-2xs border border-[#E2E8F0]'
-              : 'text-[#64748B] hover:text-[#0F172A]'
-          }`}
-        >
-          <LayoutGrid className="w-4 h-4" />
-          <span>Quick Pick</span>
         </button>
 
         <button
@@ -208,17 +222,17 @@ export const AddItemView: React.FC<AddItemViewProps> = ({
       {activeTab === 'quick' && (
         <div className="space-y-3">
           <p className="text-xs text-[#64748B]">
-            Tap any fresh staple to pre-fill its typical shelf life and storage zone:
+            Tap an Amul Parlour ice cream to pre-fill shelf life and freezer cabinet:
           </p>
-          <QuickPickGrid onSelect={handleQuickPickSelect} />
+          <QuickPickGrid onSelect={handleQuickPickSelect} viewMode={viewMode} />
         </div>
       )}
 
       {activeTab === 'manual' && (
-        <div className="bg-white rounded-2xl p-4.5 border border-[#E2E8F0]">
+        <div className="bg-white rounded-2xl p-5 border border-[#E2E8F0]">
           <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
             <h3 className="text-base font-semibold text-[#0F172A]">
-              {prefilledData?.name ? 'Confirm Item Details' : 'Add New Pantry Item'}
+              {prefilledData?.name ? 'Confirm Ice Cream Batch' : 'Add Ice Cream Batch'}
             </h3>
             {prefilledData && (
               <button
@@ -247,10 +261,13 @@ export const AddItemView: React.FC<AddItemViewProps> = ({
             </div>
 
             <h3 className="text-base font-bold text-[#0F172A] text-center">
-              Item Already in Pantry
+              Ice Cream Already Recorded
             </h3>
             <p className="text-xs text-[#64748B] text-center mt-1 leading-relaxed">
-              You already have <strong className="text-[#0F172A]">{duplicateItem.existing.name}</strong> ({duplicateItem.existing.quantity} {duplicateItem.existing.unit}) in your {duplicateItem.existing.zone}.
+              You already have{' '}
+              <strong className="text-[#0F172A]">{duplicateItem.existing.name}</strong> (
+              {duplicateItem.existing.quantity} {duplicateItem.existing.unit}) in{' '}
+              {duplicateItem.existing.zone}.
             </p>
 
             <div className="mt-4 space-y-2">
@@ -275,7 +292,7 @@ export const AddItemView: React.FC<AddItemViewProps> = ({
                 }}
                 className="w-full min-h-[44px] py-2.5 rounded-xl border border-[#E2E8F0] bg-slate-50 text-[#0F172A] font-semibold text-xs hover:bg-slate-100 transition"
               >
-                Add as Separate Item
+                Add as New Batch
               </button>
 
               <button
